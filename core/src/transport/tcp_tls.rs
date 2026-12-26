@@ -512,8 +512,26 @@ fn build_client_config(
     config
 }
 
-/// TLS поверх уже открытого потока (DNS over TLS/HTTPS, в том числе через
-/// выход-прокси): ClientHello как у Chrome, проверка цепочки по `roots`
+/// DNS over TLS/HTTPS использует штатные расширения rustls. Профиль Chrome
+/// запрашивает SCT, которые rustls не разбирает в сообщении Certificate.
+pub(crate) async fn dns_tls_over<S>(
+    stream: S,
+    server_name: &str,
+    roots: Option<RootCertStore>,
+    alpn: Vec<Vec<u8>>,
+) -> Result<TlsStream<S>>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    ensure_crypto_provider();
+    let mut config = ClientConfig::builder()
+        .with_root_certificates(roots.unwrap_or_else(default_root_store))
+        .with_no_client_auth();
+    config.alpn_protocols = alpn;
+    connect_over(stream, server_name, config).await
+}
+
+/// TLS поверх уже открытого потока. ClientHello как у Chrome, проверка цепочки по `roots`
 /// (или по встроенному набору) и имени `server_name` (домен или IP).
 pub async fn tls_over<S>(
     stream: S,
@@ -530,6 +548,13 @@ where
         alpn,
         crate::fingerprint::Browser::Chrome,
     );
+    connect_over(stream, server_name, config).await
+}
+
+async fn connect_over<S>(stream: S, server_name: &str, config: ClientConfig) -> Result<TlsStream<S>>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
     let connector = TlsConnector::from(Arc::new(config));
     let name = ServerName::try_from(server_name.to_string()).map_err(Error::InvalidDnsName)?;
     with_handshake_timeout("TLS", connector.connect(name, stream)).await
