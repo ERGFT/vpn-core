@@ -415,7 +415,7 @@ impl Upstream {
 
     async fn new_tls(&self) -> Result<TlsConn> {
         let s = self.detour().connect(&self.meta(Network::Tcp)).await?;
-        crate::transport::tcp_tls::tls_over(s, &self.tls_name(), self.roots.clone(), Vec::new())
+        crate::transport::tcp_tls::dns_tls_over(s, &self.tls_name(), self.roots.clone(), Vec::new())
             .await
     }
 
@@ -466,7 +466,7 @@ impl Upstream {
             return Ok(s.clone());
         }
         let s = self.detour().connect(&self.meta(Network::Tcp)).await?;
-        let tls = crate::transport::tcp_tls::tls_over(
+        let tls = crate::transport::tcp_tls::dns_tls_over(
             s,
             &self.tls_name(),
             self.roots.clone(),
