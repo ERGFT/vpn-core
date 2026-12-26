@@ -159,8 +159,42 @@ fn decode(b: &[u8]) -> Result<Message> {
 /// номеру.
 struct UdpClient {
     session: Arc<dyn UdpSession>,
-    pending: Mutex<HashMap<u16, oneshot::Sender<Vec<u8>>>>,
+    pending: Pending,
     closed: AtomicBool,
+}
+
+// После доставки ответа номер остаётся занят до завершения попытки.
+// Только владелец резерва удаляет запись, в том числе при отмене future.
+type Pending = Mutex<HashMap<u16, Option<oneshot::Sender<Vec<u8>>>>>;
+
+struct Reservation<'a> {
+    pending: &'a Pending,
+    id: u16,
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.id);
+    }
+}
+
+fn reserve(pending: &Pending, start: u16, tx: oneshot::Sender<Vec<u8>>) -> Result<Reservation<'_>> {
+    let mut entries = pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for offset in 0..=u16::MAX {
+        let id = start.wrapping_add(offset);
+        if let std::collections::hash_map::Entry::Vacant(slot) = entries.entry(id) {
+            slot.insert(Some(tx));
+            return Ok(Reservation { pending, id });
+        }
+    }
+    Err(Error::Protocol(
+        "DNS: все номера UDP-запросов заняты".into(),
+    ))
 }
 
 async fn read_framed<S: AsyncStream + ?Sized>(s: &mut S) -> Result<Vec<u8>> {
@@ -283,7 +317,7 @@ impl Upstream {
         };
         let mut answer = match &self.kind {
             Kind::Udp => {
-                let a = self.exchange_udp(&q).await?;
+                let a = self.exchange_udp(&mut q).await?;
                 if a.metadata.truncation {
                     // Не влез в UDP — повторить по TCP.
                     self.exchange_tcp(&q).await?
@@ -336,63 +370,51 @@ impl Upstream {
                     .pending
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(&id)
+                    .get_mut(&id)
+                    .and_then(Option::take)
                 {
                     let _ = tx.send(data);
                 }
             }
             reader.closed.store(true, Ordering::Relaxed);
-            reader
+            for tx in reader
                 .pending
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clear();
+                .values_mut()
+            {
+                tx.take();
+            }
         });
         *g = Some(client.clone());
         Ok(client)
     }
 
-    async fn exchange_udp(&self, q: &Message) -> Result<Message> {
-        let bytes = encode(q)?;
-        let id = q.metadata.id;
+    async fn exchange_udp(&self, q: &mut Message) -> Result<Message> {
         for attempt in 0..2 {
             let client = self.udp_client().await?;
             let (tx, rx) = oneshot::channel();
-            client
-                .pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(id, tx);
+            let reservation = reserve(&client.pending, q.metadata.id, tx)?;
+            if client.closed.load(Ordering::Relaxed) {
+                continue;
+            }
+            q.metadata.id = reservation.id;
+            let bytes = encode(q)?;
             if let Err(e) = client
                 .session
-                .send(self.host.clone(), self.port, bytes.clone())
+                .send(self.host.clone(), self.port, bytes)
                 .await
             {
                 client.closed.store(true, Ordering::Relaxed);
-                client
-                    .pending
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(&id);
                 if attempt == 1 {
                     return Err(e);
                 }
                 continue;
             }
-            match tokio::time::timeout(UDP_ATTEMPT, rx).await {
-                Ok(Ok(data)) => {
-                    let m = decode(&data)?;
-                    if check_answer(q, &m).is_ok() {
-                        return Ok(m);
-                    }
-                }
-                Ok(Err(_)) => {} // сессия закрылась — попробуем новую
-                Err(_) => {
-                    client
-                        .pending
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .remove(&id);
+            if let Ok(Ok(data)) = tokio::time::timeout(UDP_ATTEMPT, rx).await {
+                let m = decode(&data)?;
+                if check_answer(q, &m).is_ok() {
+                    return Ok(m);
                 }
             }
         }
@@ -415,7 +437,7 @@ impl Upstream {
 
     async fn new_tls(&self) -> Result<TlsConn> {
         let s = self.detour().connect(&self.meta(Network::Tcp)).await?;
-        crate::transport::tcp_tls::tls_over(s, &self.tls_name(), self.roots.clone(), Vec::new())
+        crate::transport::tcp_tls::dns_tls_over(s, &self.tls_name(), self.roots.clone(), Vec::new())
             .await
     }
 
@@ -466,7 +488,7 @@ impl Upstream {
             return Ok(s.clone());
         }
         let s = self.detour().connect(&self.meta(Network::Tcp)).await?;
-        let tls = crate::transport::tcp_tls::tls_over(
+        let tls = crate::transport::tcp_tls::dns_tls_over(
             s,
             &self.tls_name(),
             self.roots.clone(),
@@ -660,6 +682,28 @@ async fn local_answer(q: &Message) -> Result<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn udp_collision_and_cancellation() {
+        let pending = Pending::default();
+        let (tx, mut rx) = oneshot::channel();
+        let first = reserve(&pending, u16::MAX, tx).unwrap();
+        let second = reserve(&pending, u16::MAX, oneshot::channel().0).unwrap();
+        assert_eq!(second.id, 0);
+        pending
+            .lock()
+            .unwrap()
+            .get_mut(&first.id)
+            .unwrap()
+            .take()
+            .unwrap()
+            .send(vec![1])
+            .unwrap();
+        assert_eq!(rx.try_recv().unwrap(), vec![1]);
+        drop(first);
+        drop(second);
+        assert!(pending.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn addresses() {
