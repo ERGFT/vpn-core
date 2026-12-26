@@ -2681,8 +2681,10 @@ async fn vmess_aead_tcp_echo_against_xray() {
     .into_iter()
     .enumerate()
     {
-        let request_body_key = [0x36; 16];
-        let request_body_iv = [0x72; 16];
+        // Each profile opens a new session on the same Xray inbound.
+        // Distinct header IDs alone still reuse the body key and IV.
+        let request_body_key = rand::random::<[u8; 16]>();
+        let request_body_iv = rand::random::<[u8; 16]>();
         let response_header_marker = 0x5a;
         let keys =
             vmess_aead::session_keys(request_body_key, request_body_iv, response_header_marker);
