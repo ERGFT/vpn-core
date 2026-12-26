@@ -87,369 +87,6 @@ fn client_config_inner(
     Ok(cc)
 }
 
-#[cfg(test)]
-mod tests {
-    use std::net::{Ipv4Addr, SocketAddr};
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-    use rustls::RootCertStore;
-
-    use super::{
-        client_config, hysteria2_client_config, random_hysteria2_port, PortHopSocket, PortHopState,
-        RecvMeta,
-    };
-    use crate::hysteria2::PortRange;
-
-    #[tokio::test]
-    async fn hysteria2_uses_bbr_and_other_quic_clients_keep_cubic() {
-        use rcgen::{CertificateParams, KeyPair};
-
-        let key_pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-        let cert = CertificateParams::new(vec!["quic-test.local".into()])
-            .unwrap()
-            .self_signed(&key_pair)
-            .unwrap();
-        let certificate = CertificateDer::from(cert.der().to_vec());
-        let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_pair.serialize_der()));
-        let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::aws_lc_rs::default_provider(),
-        ))
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![certificate.clone()], private_key)
-        .unwrap();
-        tls.alpn_protocols = vec![b"h3".to_vec()];
-        let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(Arc::new(tls)).unwrap();
-        let server = quinn::Endpoint::server(
-            quinn::ServerConfig::with_crypto(Arc::new(crypto)),
-            "127.0.0.1:0".parse().unwrap(),
-        )
-        .unwrap();
-
-        let mut roots = RootCertStore::empty();
-        roots.add(certificate).unwrap();
-        let hysteria_config =
-            hysteria2_client_config(Some(roots.clone()), vec![b"h3".to_vec()]).unwrap();
-        let regular_config = client_config(Some(roots), vec![b"h3".to_vec()]).unwrap();
-        let server_addr = server.local_addr().unwrap();
-
-        async fn connect(
-            server: &quinn::Endpoint,
-            server_addr: std::net::SocketAddr,
-            config: quinn::ClientConfig,
-        ) -> quinn::Connection {
-            let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
-            endpoint.set_default_client_config(config);
-            let connecting = endpoint.connect(server_addr, "quic-test.local").unwrap();
-            let accepting = async { server.accept().await.unwrap().await.unwrap() };
-            let (client, _server) = tokio::time::timeout(Duration::from_secs(5), async {
-                tokio::join!(connecting, accepting)
-            })
-            .await
-            .unwrap();
-            client.unwrap()
-        }
-
-        let hysteria_connection = connect(&server, server_addr, hysteria_config).await;
-        assert!(
-            hysteria_connection
-                .congestion_state()
-                .into_any()
-                .is::<quinn::congestion::Bbr>(),
-            "Hysteria 2 must select Quinn BBR"
-        );
-        hysteria_connection.close(0u32.into(), b"test complete");
-
-        let regular_connection = connect(&server, server_addr, regular_config).await;
-        assert!(
-            regular_connection
-                .congestion_state()
-                .into_any()
-                .is::<quinn::congestion::Cubic>(),
-            "existing QUIC users must keep Quinn's default Cubic controller"
-        );
-        regular_connection.close(0u32.into(), b"test complete");
-        server.close(0u32.into(), b"test complete");
-    }
-
-    #[test]
-    fn initial_hysteria2_port_is_chosen_from_configured_ranges() {
-        let ports = [
-            PortRange {
-                first: 443,
-                last: 445,
-            },
-            PortRange {
-                first: 8443,
-                last: 8443,
-            },
-        ];
-        for _ in 0..100 {
-            let port = random_hysteria2_port(&ports).unwrap();
-            assert!(ports
-                .iter()
-                .any(|range| (range.first..=range.last).contains(&port)));
-        }
-        assert!(random_hysteria2_port(&[]).is_err());
-    }
-
-    #[test]
-    fn port_hop_never_repeats_the_current_port_when_alternatives_exist() {
-        let ports = [
-            PortRange {
-                first: 443,
-                last: 445,
-            },
-            PortRange {
-                first: 8443,
-                last: 8443,
-            },
-        ];
-        for current in [443, 444, 445, 8443] {
-            for _ in 0..100 {
-                let next = PortHopState::next_port(&ports, current);
-                assert_ne!(next, current);
-                assert!(ports
-                    .iter()
-                    .any(|range| (range.first..=range.last).contains(&next)));
-            }
-        }
-        let overlapping = [
-            PortRange {
-                first: 443,
-                last: 444,
-            },
-            PortRange {
-                first: 444,
-                last: 445,
-            },
-        ];
-        for _ in 0..100 {
-            assert_ne!(PortHopState::next_port(&overlapping, 444), 444);
-        }
-    }
-
-    #[tokio::test]
-    async fn hop_uses_a_fresh_socket_and_receives_from_the_previous_socket() {
-        use std::io::IoSliceMut;
-        use std::task::Poll;
-
-        use quinn::udp::Transmit;
-        use quinn::AsyncUdpSocket;
-
-        let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let peer_addr = peer.local_addr().unwrap();
-        assert_ne!(peer_addr.port(), u16::MAX);
-        let state = PortHopState::new(
-            vec![PortRange {
-                first: peer_addr.port(),
-                last: peer_addr.port() + 1,
-            }],
-            peer_addr.port(),
-            false,
-        )
-        .unwrap();
-        let old_local_addr = state
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active
-            .local_addr()
-            .unwrap();
-        let old_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, old_local_addr.port()));
-        let socket = state.current_socket();
-        assert_eq!(socket.local_addr().unwrap(), old_local_addr);
-        tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                match socket.try_send(&Transmit {
-                    destination: peer_addr,
-                    ecn: None,
-                    contents: b"initial packet",
-                    segment_size: None,
-                    src_ip: None,
-                }) {
-                    Ok(()) => break,
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        tokio::task::yield_now().await;
-                    }
-                    Err(error) => panic!("initial UDP send failed: {error}"),
-                }
-            }
-        })
-        .await
-        .unwrap();
-        let mut peer_buffer = [0; 32];
-        let (len, _) =
-            tokio::time::timeout(Duration::from_secs(2), peer.recv_from(&mut peer_buffer))
-                .await
-                .unwrap()
-                .unwrap();
-        assert_eq!(&peer_buffer[..len], b"initial packet");
-
-        state.rotate(false).unwrap();
-        let new_addr = state
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active
-            .local_addr()
-            .unwrap();
-        assert_ne!(old_addr.port(), new_addr.port());
-        assert_eq!(socket.local_addr().unwrap().port(), old_addr.port());
-        assert_ne!(
-            state.current_socket().local_addr().unwrap().port(),
-            old_addr.port()
-        );
-
-        let sender = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        sender.send_to(b"late packet", old_addr).await.unwrap();
-
-        let mut buffer = [0u8; 64];
-        let (received, packet_len, metadata_addr) = {
-            let mut bufs = [IoSliceMut::new(&mut buffer)];
-            let mut meta = [RecvMeta {
-                addr: "127.0.0.1:0".parse().unwrap(),
-                len: 0,
-                stride: 0,
-                ecn: None,
-                dst_ip: None,
-            }];
-            let received = tokio::time::timeout(Duration::from_secs(2), async {
-                std::future::poll_fn(|cx| match socket.poll_recv(cx, &mut bufs, &mut meta) {
-                    Poll::Ready(result) => Poll::Ready(result),
-                    Poll::Pending => Poll::Pending,
-                })
-                .await
-            })
-            .await
-            .unwrap()
-            .unwrap();
-            (received, meta[0].len, meta[0].addr)
-        };
-        assert_eq!(received, 1);
-        assert_eq!(&buffer[..packet_len], b"late packet");
-        assert_eq!(metadata_addr, peer_addr);
-    }
-
-    #[tokio::test]
-    async fn hop_sends_to_the_new_remote_port() {
-        use quinn::udp::Transmit;
-        use quinn::AsyncUdpSocket;
-
-        let (first, second) = (20_000..60_000)
-            .find_map(|port| {
-                let first = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).ok()?;
-                let second = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port + 1)).ok()?;
-                Some((first, second))
-            })
-            .expect("two consecutive localhost UDP ports should be available");
-        first.set_nonblocking(true).unwrap();
-        second.set_nonblocking(true).unwrap();
-        let first = tokio::net::UdpSocket::from_std(first).unwrap();
-        let second = tokio::net::UdpSocket::from_std(second).unwrap();
-        let first_addr = first.local_addr().unwrap();
-        let second_addr = second.local_addr().unwrap();
-        let ports = vec![PortRange {
-            first: first_addr.port(),
-            last: second_addr.port(),
-        }];
-        let state = PortHopState::new(ports, first_addr.port(), false).unwrap();
-        let socket = state.current_socket();
-        let mut poller = Arc::clone(&socket).create_io_poller();
-
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            std::future::poll_fn(|cx| poller.as_mut().poll_writable(cx)),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-
-        socket
-            .try_send(&Transmit {
-                destination: first_addr,
-                ecn: None,
-                contents: b"before hop",
-                segment_size: None,
-                src_ip: None,
-            })
-            .unwrap();
-        let mut buffer = [0u8; 32];
-        let (len, _) = tokio::time::timeout(Duration::from_secs(2), first.recv_from(&mut buffer))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(&buffer[..len], b"before hop");
-
-        let (selected, local_socket) = state.rotate(false).unwrap();
-        assert_eq!(selected, second_addr.port());
-        let new_socket = Arc::new(PortHopSocket {
-            state: Arc::clone(&state),
-            socket: local_socket,
-            port: selected,
-        });
-        let mut new_poller = Arc::clone(&new_socket).create_io_poller();
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            std::future::poll_fn(|cx| new_poller.as_mut().poll_writable(cx)),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        new_socket
-            .try_send(&Transmit {
-                destination: first_addr,
-                ecn: None,
-                contents: b"after hop",
-                segment_size: None,
-                src_ip: None,
-            })
-            .unwrap();
-        let (len, _) = tokio::time::timeout(Duration::from_secs(2), second.recv_from(&mut buffer))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(&buffer[..len], b"after hop");
-    }
-
-    #[tokio::test]
-    async fn port_hop_state_can_bind_ipv6_sockets() {
-        let state = PortHopState::new(
-            vec![PortRange {
-                first: 443,
-                last: 444,
-            }],
-            443,
-            true,
-        )
-        .unwrap();
-        let first_addr = state
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active
-            .0
-            .local_addr()
-            .unwrap();
-        assert!(first_addr.is_ipv6());
-
-        state.rotate(true).unwrap();
-        let second_addr = state
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active
-            .0
-            .local_addr()
-            .unwrap();
-        assert!(second_addr.is_ipv6());
-        assert_ne!(first_addr.port(), second_addr.port());
-    }
-}
-
 /// Точка QUIC на настоящем UDP-сокете (с меткой `net_protect`).
 pub fn direct_endpoint(ipv6: bool) -> Result<quinn::Endpoint> {
     let bind = if ipv6 {
@@ -1158,4 +795,367 @@ impl AsyncUdpSocket for SessionSocket {
 /// Понятная ошибка соединения QUIC.
 pub fn connect_error(what: &str, e: impl fmt::Display) -> Error {
     Error::Protocol(format!("{what}: QUIC: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use rustls::RootCertStore;
+
+    use super::{
+        client_config, hysteria2_client_config, random_hysteria2_port, PortHopSocket, PortHopState,
+        RecvMeta,
+    };
+    use crate::hysteria2::PortRange;
+
+    #[tokio::test]
+    async fn hysteria2_uses_bbr_and_other_quic_clients_keep_cubic() {
+        use rcgen::{CertificateParams, KeyPair};
+
+        let key_pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let cert = CertificateParams::new(vec!["quic-test.local".into()])
+            .unwrap()
+            .self_signed(&key_pair)
+            .unwrap();
+        let certificate = CertificateDer::from(cert.der().to_vec());
+        let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_pair.serialize_der()));
+        let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.clone()], private_key)
+        .unwrap();
+        tls.alpn_protocols = vec![b"h3".to_vec()];
+        let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(Arc::new(tls)).unwrap();
+        let server = quinn::Endpoint::server(
+            quinn::ServerConfig::with_crypto(Arc::new(crypto)),
+            "127.0.0.1:0".parse().unwrap(),
+        )
+        .unwrap();
+
+        let mut roots = RootCertStore::empty();
+        roots.add(certificate).unwrap();
+        let hysteria_config =
+            hysteria2_client_config(Some(roots.clone()), vec![b"h3".to_vec()]).unwrap();
+        let regular_config = client_config(Some(roots), vec![b"h3".to_vec()]).unwrap();
+        let server_addr = server.local_addr().unwrap();
+
+        async fn connect(
+            server: &quinn::Endpoint,
+            server_addr: std::net::SocketAddr,
+            config: quinn::ClientConfig,
+        ) -> quinn::Connection {
+            let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+            endpoint.set_default_client_config(config);
+            let connecting = endpoint.connect(server_addr, "quic-test.local").unwrap();
+            let accepting = async { server.accept().await.unwrap().await.unwrap() };
+            let (client, _server) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(connecting, accepting)
+            })
+            .await
+            .unwrap();
+            client.unwrap()
+        }
+
+        let hysteria_connection = connect(&server, server_addr, hysteria_config).await;
+        assert!(
+            hysteria_connection
+                .congestion_state()
+                .into_any()
+                .is::<quinn::congestion::Bbr>(),
+            "Hysteria 2 must select Quinn BBR"
+        );
+        hysteria_connection.close(0u32.into(), b"test complete");
+
+        let regular_connection = connect(&server, server_addr, regular_config).await;
+        assert!(
+            regular_connection
+                .congestion_state()
+                .into_any()
+                .is::<quinn::congestion::Cubic>(),
+            "existing QUIC users must keep Quinn's default Cubic controller"
+        );
+        regular_connection.close(0u32.into(), b"test complete");
+        server.close(0u32.into(), b"test complete");
+    }
+
+    #[test]
+    fn initial_hysteria2_port_is_chosen_from_configured_ranges() {
+        let ports = [
+            PortRange {
+                first: 443,
+                last: 445,
+            },
+            PortRange {
+                first: 8443,
+                last: 8443,
+            },
+        ];
+        for _ in 0..100 {
+            let port = random_hysteria2_port(&ports).unwrap();
+            assert!(ports
+                .iter()
+                .any(|range| (range.first..=range.last).contains(&port)));
+        }
+        assert!(random_hysteria2_port(&[]).is_err());
+    }
+
+    #[test]
+    fn port_hop_never_repeats_the_current_port_when_alternatives_exist() {
+        let ports = [
+            PortRange {
+                first: 443,
+                last: 445,
+            },
+            PortRange {
+                first: 8443,
+                last: 8443,
+            },
+        ];
+        for current in [443, 444, 445, 8443] {
+            for _ in 0..100 {
+                let next = PortHopState::next_port(&ports, current);
+                assert_ne!(next, current);
+                assert!(ports
+                    .iter()
+                    .any(|range| (range.first..=range.last).contains(&next)));
+            }
+        }
+        let overlapping = [
+            PortRange {
+                first: 443,
+                last: 444,
+            },
+            PortRange {
+                first: 444,
+                last: 445,
+            },
+        ];
+        for _ in 0..100 {
+            assert_ne!(PortHopState::next_port(&overlapping, 444), 444);
+        }
+    }
+
+    #[tokio::test]
+    async fn hop_uses_a_fresh_socket_and_receives_from_the_previous_socket() {
+        use std::io::IoSliceMut;
+        use std::task::Poll;
+
+        use quinn::udp::Transmit;
+        use quinn::AsyncUdpSocket;
+
+        let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let peer_addr = peer.local_addr().unwrap();
+        assert_ne!(peer_addr.port(), u16::MAX);
+        let state = PortHopState::new(
+            vec![PortRange {
+                first: peer_addr.port(),
+                last: peer_addr.port() + 1,
+            }],
+            peer_addr.port(),
+            false,
+        )
+        .unwrap();
+        let old_local_addr = state
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .local_addr()
+            .unwrap();
+        let old_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, old_local_addr.port()));
+        let socket = state.current_socket();
+        assert_eq!(socket.local_addr().unwrap(), old_local_addr);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match socket.try_send(&Transmit {
+                    destination: peer_addr,
+                    ecn: None,
+                    contents: b"initial packet",
+                    segment_size: None,
+                    src_ip: None,
+                }) {
+                    Ok(()) => break,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        tokio::task::yield_now().await;
+                    }
+                    Err(error) => panic!("initial UDP send failed: {error}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let mut peer_buffer = [0; 32];
+        let (len, _) =
+            tokio::time::timeout(Duration::from_secs(2), peer.recv_from(&mut peer_buffer))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(&peer_buffer[..len], b"initial packet");
+
+        state.rotate(false).unwrap();
+        let new_addr = state
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .local_addr()
+            .unwrap();
+        assert_ne!(old_addr.port(), new_addr.port());
+        assert_eq!(socket.local_addr().unwrap().port(), old_addr.port());
+        assert_ne!(
+            state.current_socket().local_addr().unwrap().port(),
+            old_addr.port()
+        );
+
+        let sender = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        sender.send_to(b"late packet", old_addr).await.unwrap();
+
+        let mut buffer = [0u8; 64];
+        let (received, packet_len, metadata_addr) = {
+            let mut bufs = [IoSliceMut::new(&mut buffer)];
+            let mut meta = [RecvMeta {
+                addr: "127.0.0.1:0".parse().unwrap(),
+                len: 0,
+                stride: 0,
+                ecn: None,
+                dst_ip: None,
+            }];
+            let received = tokio::time::timeout(Duration::from_secs(2), async {
+                std::future::poll_fn(|cx| match socket.poll_recv(cx, &mut bufs, &mut meta) {
+                    Poll::Ready(result) => Poll::Ready(result),
+                    Poll::Pending => Poll::Pending,
+                })
+                .await
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            (received, meta[0].len, meta[0].addr)
+        };
+        assert_eq!(received, 1);
+        assert_eq!(&buffer[..packet_len], b"late packet");
+        assert_eq!(metadata_addr, peer_addr);
+    }
+
+    #[tokio::test]
+    async fn hop_sends_to_the_new_remote_port() {
+        use quinn::udp::Transmit;
+        use quinn::AsyncUdpSocket;
+
+        let (first, second) = (20_000..60_000)
+            .find_map(|port| {
+                let first = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).ok()?;
+                let second = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port + 1)).ok()?;
+                Some((first, second))
+            })
+            .expect("two consecutive localhost UDP ports should be available");
+        first.set_nonblocking(true).unwrap();
+        second.set_nonblocking(true).unwrap();
+        let first = tokio::net::UdpSocket::from_std(first).unwrap();
+        let second = tokio::net::UdpSocket::from_std(second).unwrap();
+        let first_addr = first.local_addr().unwrap();
+        let second_addr = second.local_addr().unwrap();
+        let ports = vec![PortRange {
+            first: first_addr.port(),
+            last: second_addr.port(),
+        }];
+        let state = PortHopState::new(ports, first_addr.port(), false).unwrap();
+        let socket = state.current_socket();
+        let mut poller = Arc::clone(&socket).create_io_poller();
+
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            std::future::poll_fn(|cx| poller.as_mut().poll_writable(cx)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        socket
+            .try_send(&Transmit {
+                destination: first_addr,
+                ecn: None,
+                contents: b"before hop",
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        let mut buffer = [0u8; 32];
+        let (len, _) = tokio::time::timeout(Duration::from_secs(2), first.recv_from(&mut buffer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buffer[..len], b"before hop");
+
+        let (selected, local_socket) = state.rotate(false).unwrap();
+        assert_eq!(selected, second_addr.port());
+        let new_socket = Arc::new(PortHopSocket {
+            state: Arc::clone(&state),
+            socket: local_socket,
+            port: selected,
+        });
+        let mut new_poller = Arc::clone(&new_socket).create_io_poller();
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            std::future::poll_fn(|cx| new_poller.as_mut().poll_writable(cx)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        new_socket
+            .try_send(&Transmit {
+                destination: first_addr,
+                ecn: None,
+                contents: b"after hop",
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        let (len, _) = tokio::time::timeout(Duration::from_secs(2), second.recv_from(&mut buffer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buffer[..len], b"after hop");
+    }
+
+    #[tokio::test]
+    async fn port_hop_state_can_bind_ipv6_sockets() {
+        let state = PortHopState::new(
+            vec![PortRange {
+                first: 443,
+                last: 444,
+            }],
+            443,
+            true,
+        )
+        .unwrap();
+        let first_addr = state
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .0
+            .local_addr()
+            .unwrap();
+        assert!(first_addr.is_ipv6());
+
+        state.rotate(true).unwrap();
+        let second_addr = state
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+            .0
+            .local_addr()
+            .unwrap();
+        assert!(second_addr.is_ipv6());
+        assert_ne!(first_addr.port(), second_addr.port());
+    }
 }

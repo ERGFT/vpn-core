@@ -2621,7 +2621,6 @@ version = "0.1.0"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
- "anyhow",
  "async-tungstenite",
  "aws-lc-rs",
  "base64 0.23.1",
