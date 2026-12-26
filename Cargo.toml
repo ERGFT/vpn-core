@@ -43,7 +43,7 @@ tun-rs = { version = "2.8", features = ["async_tokio"] }
 # вставал навсегда (сегмент не по порядку оставался позади `ack`, не было
 # дублирующих ACK), а сегменты были по 536 байт — без MSS в SYN-ACK.
 # 0.2.5 switches to smoltcp 0.14 and bypasses our vendored 0.12 patch.
-netstack-smoltcp = "=0.2.4"
+netstack-smoltcp = "=0.2.5"
 socket2 = { version = "0.6", features = ["all"] }
 
 # Этап 3: снятие/расчёт TLS-фингерпринта (JA3/JA4) — измерение того, что
