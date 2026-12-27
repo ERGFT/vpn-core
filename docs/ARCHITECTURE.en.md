@@ -1631,3 +1631,19 @@ that channel. C ABI exports `rc_validate` (build, not start), `rc_is_alive`
 host API signal clears DNS/server-address caches and cancels tracked sessions;
 the core does not poll the OS or retry application requests. See [LIBRARY.en.md](LIBRARY.en.md)
 and [DNS.en.md](DNS.en.md) for details and limitations.
+
+## Contracts during module extraction
+
+The migration starts at `ef8b40a`. Preserve these boundaries when moving code.
+
+| Owner | Contract | Verification |
+|---|---|---|
+| reality-core | Keep `reality_core::{Error, Result}`, `error`, `relay`, types and signatures | Build CLI, fpcheck, bench and integration tests through the facade |
+| App and Controller | Each router retains its DNS generation. Existing sessions can finish after reload | DNS is released after its last owner leaves. Invalid settings preserve the working route |
+| FFI | Keep rc_* names, string and descriptor ownership and callback lifetimes | [ABI baseline](../ffi/abi-baseline.json), C and C++ SDK consumers |
+| Build | Keep Rust 1.89, CLI and SDK paths and local TLS and TCP/IP patches | Compare the main and standalone fuzz workspace graphs and lockfiles |
+
+Internal packages must not depend on reality-core. Keep integration tests
+in core/tests. Separate behavior changes from file moves. Start with errors
+and relay, then check each package independently and the full path through
+the existing API before proceeding.
