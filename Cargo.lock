@@ -2645,6 +2645,7 @@ dependencies = [
  "quinn",
  "rand 0.10.5",
  "rcgen",
+ "reality-errors",
  "regex",
  "rustls",
  "rustls-pki-types",
@@ -2654,7 +2655,6 @@ dependencies = [
  "sha2",
  "shadowsocks",
  "socket2",
- "thiserror",
  "tokio",
  "tokio-rustls",
  "tokio-util",
@@ -2670,6 +2670,16 @@ dependencies = [
  "x509-parser",
  "yaml_serde",
  "zeroize",
+]
+
+[[package]]
+name = "reality-errors"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "rustls-pki-types",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]
