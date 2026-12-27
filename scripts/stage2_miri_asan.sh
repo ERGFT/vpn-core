@@ -19,9 +19,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 echo "==> rustup toolchain install nightly --component miri"
 rustup toolchain install nightly --component miri
 
-echo "==> cargo +nightly miri test -p reality-core --lib"
-echo "    (relay::tests, socks5::tests, vless::protocol::tests — все на tokio::io::duplex)"
-cargo +nightly miri test -p reality-core --lib
+echo "==> cargo +nightly miri test -p reality-core -p reality-relay --lib"
+echo "    (reality-relay, socks5::tests, vless::protocol::tests — все на tokio::io::duplex)"
+cargo +nightly miri test -p reality-core -p reality-relay --lib
 
 echo
 echo "==> ASan для core/tests/tls_loopback.rs (настоящие TCP-сокеты, miri сюда не годится)"
