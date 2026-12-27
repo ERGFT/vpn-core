@@ -1,6 +1,6 @@
 # Фаззинг парсеров ядра (cargo-fuzz, libFuzzer; нужен nightly):
 #   cargo +nightly fuzz run srs -- -max_len=65536 -rss_limit_mb=2048
-# Вне workspace: свой Cargo.lock, свой [patch] — тот же rustls из vendor/.
+# Вне workspace: свой Cargo.lock, свой [patch] — те же rustls и smoltcp из vendor/.
 [package]
 name = "reality-fuzz"
 version = "0.0.0"
@@ -20,6 +20,7 @@ tokio = { version = "1", features = ["rt", "io-util", "time", "test-util"] }
 
 [patch.crates-io]
 rustls = { path = "../vendor/rustls-reality-patch" }
+smoltcp = { path = "../vendor/smoltcp-window-patch" }
 
 # Отдельный workspace: корневой не тянет этот крейт в обычную сборку.
 [workspace]
