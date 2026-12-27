@@ -409,3 +409,23 @@ async fn router_handle_replacement_keeps_old_tcp_session_and_routes_new_sessions
     old_task.abort();
     new_task.abort();
 }
+
+#[test]
+fn direct_dns_detour_releases_the_retired_generation() {
+    let cfg = super::Config::parse(
+        r#"{
+        "inbounds": [{"type":"socks","listen":"127.0.0.1","listen_port":0}],
+        "outbounds": [{"type":"direct","tag":"direct"}],
+        "route": {"final":"direct"},
+        "dns": {"servers":[{"tag":"up","address":"udp://127.0.0.1:53","detour":"direct"}]}
+    }"#,
+    )
+    .unwrap();
+    let app = super::App::build(&cfg).unwrap();
+    let router = app.routers.get();
+    let dns = Arc::downgrade(router.dns().unwrap());
+    drop(app);
+    assert!(dns.upgrade().is_some());
+    drop(router);
+    assert!(dns.upgrade().is_none());
+}

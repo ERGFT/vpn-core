@@ -490,10 +490,13 @@ fn build_fragment(
     clippy::expect_used,
     reason = "инвариант: вызывается только для выхода типа direct"
 )]
-fn build_direct(o: &config::OutboundConfig, dns: Option<DnsSlot>) -> Result<DirectOutbound> {
+fn build_direct(
+    o: &config::OutboundConfig,
+    dns: Option<outbound::ResolverSlot>,
+) -> Result<DirectOutbound> {
     let cfg = o.direct().expect("direct settings match outbound kind");
     let mut d = match dns {
-        Some(slot) => DirectOutbound::with_dns(o.tag.clone(), slot),
+        Some(slot) => DirectOutbound::with_resolver(o.tag.clone(), slot),
         None => DirectOutbound::new(o.tag.clone()),
     };
     d = d.with_fragment(build_fragment(&o.tag, cfg.fragment.as_ref())?);
@@ -1130,6 +1133,7 @@ fn build_core(
 
     // Выходы `direct` и `dns` получают DNS-модуль позже: он сам ходит
     // к серверам через выходы.
+    let resolver_slot = outbound::ResolverSlot::default();
     let dns_slot: DnsSlot = Arc::new(std::sync::OnceLock::new());
     // Группа GLOBAL — как у Clash: выход режима global (выбирается через
     // API); создаётся, если в настройках нет своего выхода с таким tag.
@@ -1152,7 +1156,7 @@ fn build_core(
             | OutboundKind::HttpConnect => outbound_factory::build_proxy(o, &detour_slots)?,
             OutboundKind::Direct => Arc::new(build_direct(
                 o,
-                cfg.dns.is_some().then(|| dns_slot.clone()),
+                cfg.dns.is_some().then(|| resolver_slot.clone()),
             )?),
             OutboundKind::Block => Arc::new(BlockOutbound::new(o.tag.clone())),
             OutboundKind::Dns => {
@@ -1337,6 +1341,7 @@ fn build_core(
                 &geo,
                 prev_dns.map(|d| &**d),
             )?);
+            let _ = resolver_slot.set(Arc::downgrade(&d));
             let _ = dns_slot.set(d.clone());
             Some(d)
         }
