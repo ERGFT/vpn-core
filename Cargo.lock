@@ -2646,6 +2646,7 @@ dependencies = [
  "rand 0.10.5",
  "rcgen",
  "reality-errors",
+ "reality-relay",
  "regex",
  "rustls",
  "rustls-pki-types",
@@ -2694,6 +2695,15 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "reality-relay"
+version = "0.1.0"
+dependencies = [
+ "reality-errors",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

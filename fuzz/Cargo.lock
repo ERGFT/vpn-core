@@ -2214,6 +2214,7 @@ dependencies = [
  "quinn",
  "rand 0.10.3",
  "reality-errors",
+ "reality-relay",
  "regex",
  "rustls",
  "rustls-pki-types",
@@ -2257,6 +2258,15 @@ dependencies = [
  "libfuzzer-sys",
  "reality-core",
  "tokio",
+]
+
+[[package]]
+name = "reality-relay"
+version = "0.1.0"
+dependencies = [
+ "reality-errors",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
