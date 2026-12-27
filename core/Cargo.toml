@@ -14,6 +14,7 @@ name = "reality_core"
 path = "src/lib.rs"
 
 [dependencies]
+reality-errors = { path = "../crates/errors" }
 tokio.workspace = true
 tokio-rustls.workspace = true
 rustls.workspace = true
@@ -22,7 +23,6 @@ webpki-roots.workspace = true
 bytes.workspace = true
 uuid.workspace = true
 url.workspace = true
-thiserror.workspace = true
 tracing.workspace = true
 sha2.workspace = true
 md-5.workspace = true

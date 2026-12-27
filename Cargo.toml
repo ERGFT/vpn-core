@@ -6,6 +6,7 @@ members = [
     "bin/fpcheck",
     "ffi",
     "bench",
+    "crates/errors",
 ]
 
 [workspace.package]
