@@ -190,12 +190,21 @@ fn host_string(a: &Address) -> String {
     a.to_string()
 }
 
+// DNS owns its upstream detour, which may itself be this direct outbound.
+// The application router owns the resolver for the lifetime of a generation.
+pub(super) type ResolverSlot = Arc<OnceLock<std::sync::Weak<Dns>>>;
+
+enum DirectDns {
+    External(DnsSlot),
+    Generation(ResolverSlot),
+}
+
 /// Напрямую, без сервера.
 pub struct DirectOutbound {
     tag: String,
     /// Если в настройках есть раздел `dns` — имена разрешаются им (с его
     /// правилами), иначе системным резолвером.
-    dns: Option<DnsSlot>,
+    dns: Option<DirectDns>,
     /// Дробление начала TCP-соединений (ClientHello сайта).
     fragment: Option<Arc<Fragment>>,
     /// Шум перед первой UDP-датаграммой к адресу.
@@ -214,7 +223,14 @@ impl DirectOutbound {
 
     pub fn with_dns(tag: impl Into<String>, dns: DnsSlot) -> Self {
         DirectOutbound {
-            dns: Some(dns),
+            dns: Some(DirectDns::External(dns)),
+            ..Self::new(tag)
+        }
+    }
+
+    pub(super) fn with_resolver(tag: impl Into<String>, slot: ResolverSlot) -> Self {
+        Self {
+            dns: Some(DirectDns::Generation(slot)),
             ..Self::new(tag)
         }
     }
@@ -232,11 +248,19 @@ impl DirectOutbound {
 
 /// DNS-модуль для разрешения имени, если он есть и это не запрос самого
 /// DNS-модуля (иначе имя DNS-сервера разрешалось бы через него же).
-fn dns_for<'a>(slot: &'a Option<DnsSlot>, meta: &Metadata) -> Option<&'a Arc<Dns>> {
+fn dns_for(slot: &Option<DirectDns>, meta: &Metadata) -> Result<Option<Arc<Dns>>> {
     if &*meta.inbound == DNS_INTERNAL {
-        return None;
+        return Ok(None);
     }
-    slot.as_ref()?.get()
+    match slot {
+        None => Ok(None),
+        Some(DirectDns::External(slot)) => Ok(slot.get().cloned()),
+        Some(DirectDns::Generation(slot)) => slot
+            .get()
+            .and_then(std::sync::Weak::upgrade)
+            .map(Some)
+            .ok_or_else(|| Error::Protocol("direct: DNS resolver unavailable".into())),
+    }
 }
 
 /// Адреса для `host:port` — через DNS-модуль или системным резолвером.
@@ -285,7 +309,7 @@ impl Outbound for DirectOutbound {
             }
             let s = tokio::time::timeout(DIRECT_CONNECT_TIMEOUT, async {
                 let mut addrs =
-                    resolve(dns_for(&self.dns, meta), &meta.target, meta.port).await?;
+                    resolve(dns_for(&self.dns, meta)?.as_ref(), &meta.target, meta.port).await?;
                 // Запрещённые адреса — до подключения: иначе соединение
                 // успевало бы установиться (оракул для сканирования портов).
                 if !is_local_host(meta.source.ip()) {
@@ -327,7 +351,7 @@ impl Outbound for DirectOutbound {
                 source: meta.source,
                 last: std::sync::Mutex::new(tokio::time::Instant::now()),
                 resolved: Mutex::new(std::collections::HashMap::new()),
-                dns: dns_for(&self.dns, meta).cloned(),
+                dns: dns_for(&self.dns, meta)?,
                 noises: self.noises.clone(),
                 noised: Mutex::new(std::collections::HashSet::new()),
             }) as Arc<dyn UdpSession>)
