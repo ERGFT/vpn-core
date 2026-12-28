@@ -37,6 +37,36 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  documentation:
+    name: Documentation
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Regenerate and validate documentation
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=()
+          if [[ -n "$BASE" ]]; then args=(--base "$BASE"); fi
+          python3 scripts/docs.py --write "${args[@]}"
+          git diff --binary -- docs/ > "$RUNNER_TEMP/documentation.patch"
+          if [[ -s "$RUNNER_TEMP/documentation.patch" ]]; then
+            echo "::error::Stale references. Run python scripts/docs.py --write"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: documentation-patch
+          path: ${{ runner.temp }}/documentation.patch
+          if-no-files-found: ignore
+          retention-days: 7
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
