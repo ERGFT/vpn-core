@@ -162,6 +162,11 @@ fn pool_for<S: Send + Sync + 'static>(key: &str) -> Arc<Pool<S>> {
             return p;
         }
     }
+    // Rotating subscriptions can leave empty registries behind after reaping.
+    // Skip a pool that an acquire is still preparing outside the registry lock.
+    if all.len() >= 64 {
+        all.retain(|_, p| Arc::strong_count(p) > 1 || p.live() != 0);
+    }
     let p = Arc::new(Pool {
         entries: Mutex::new(Vec::new()),
     });
