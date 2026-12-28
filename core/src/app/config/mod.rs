@@ -375,6 +375,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn xray_shadowsocks_outbound_normalizes_one_aead_server() {
         let config = Config::parse(
             r#"{"outbounds":[{"protocol":"shadowsocks","tag":"ss","settings":{"servers":[{"address":"ss.example","port":8388,"method":"chacha20-poly1305","password":"secret","level":0}]}}]}"#,
@@ -385,6 +386,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn xray_shadowsocks_2022_accepts_psk_and_rejects_invalid_key_length() {
         let valid = Config::parse(
             r#"{"outbounds":[{"protocol":"shadowsocks","tag":"ss22","settings":{"servers":[{"address":"ss.example","port":8388,"method":"2022-blake3-aes-128-gcm","password":"AAAAAAAAAAAAAAAAAAAAAA=="}]}}]}"#,
@@ -480,6 +482,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn singbox_hysteria2_outbound_parses_with_redacted_secret() {
         let config = Config::parse(
             r#"{"outbounds":[{"type":"hysteria2","tag":"hy2","server":"example.com","server_port":443,"password":"secret","tls":{},"ca_file":"certs/hy2-root.pem"}]}"#,

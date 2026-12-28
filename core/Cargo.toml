@@ -13,6 +13,12 @@ description = "Ядро клиента VLESS/REALITY/XTLS Vision: входы, м
 name = "reality_core"
 path = "src/lib.rs"
 
+[features]
+default = ["vmess", "hysteria2", "shadowsocks"]
+vmess = []
+hysteria2 = ["dep:blake2b_simd"]
+shadowsocks = ["dep:shadowsocks"]
+
 [dependencies]
 reality-transport = { path = "../crates/transport" }
 reality-net = { path = "../crates/net" }
@@ -57,7 +63,7 @@ aes.workspace = true
 base64.workspace = true
 x509-parser.workspace = true
 rand.workspace = true
-blake2b_simd.workspace = true
+blake2b_simd = { workspace = true, optional = true }
 zeroize.workspace = true
 ml-kem.workspace = true
 aws-lc-rs.workspace = true
@@ -71,7 +77,7 @@ socket2.workspace = true
 # Official Shadowsocks Rust implementation: enable standardized classic AEAD
 # and the separate SIP022/AEAD-2022 profile. The application validates each
 # profile independently so legacy ciphers cannot enter either mode.
-shadowsocks = { version = "=1.24.0", default-features = false, features = ["aead-cipher", "aead-cipher-2022"] }
+shadowsocks = { optional = true, version = "=1.24.0", default-features = false, features = ["aead-cipher", "aead-cipher-2022"] }
 # Слой журнала для потока GET /logs (events.rs).
 tracing-subscriber.workspace = true
 

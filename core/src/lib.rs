@@ -36,28 +36,44 @@ pub mod fingerprint;
 pub mod fsutil;
 pub mod hostname;
 pub mod http1;
+#[cfg(feature = "hysteria2")]
 pub mod hysteria2;
+#[cfg(feature = "hysteria2")]
 pub(crate) mod hysteria2_obfs;
+#[cfg(feature = "hysteria2")]
 mod hysteria2_socket;
 #[allow(
     dead_code,
     reason = "Hysteria transport is implemented in stages before production factory wiring"
 )]
+#[cfg(feature = "hysteria2")]
 pub(crate) mod hysteria2_transport;
 #[allow(
     dead_code,
     reason = "Hysteria UDP relay is implemented before production factory wiring"
 )]
+#[cfg(feature = "hysteria2")]
 pub(crate) mod hysteria2_udp;
 pub mod net_protect;
 pub mod reality;
 pub mod redact;
 pub mod relay;
+#[cfg(feature = "shadowsocks")]
 pub(crate) mod shadowsocks_protocol;
 pub mod socks5;
 pub mod transport;
 pub mod trojan;
 pub mod vless;
+#[cfg(feature = "vmess")]
 pub mod vmess;
 
 pub use error::{Error, Result};
+
+#[cfg(not(feature = "shadowsocks"))]
+mod shadowsocks_protocol {
+    pub(crate) fn uri_from_fields(_: &str, _: u16, _: &str, _: &str) -> crate::Result<String> {
+        Err(crate::Error::Config(
+            "protocol disabled at build time: shadowsocks".into(),
+        ))
+    }
+}

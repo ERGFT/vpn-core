@@ -37,6 +37,7 @@ use tokio_rustls::{TlsAcceptor, TlsConnector};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use reality_core::app::outbound::Outbound;
+#[cfg(feature = "shadowsocks")]
 use reality_core::app::shadowsocks_out::ShadowsocksOutbound;
 use reality_core::app::Network;
 use reality_core::transport::tcp_tls::{
@@ -44,6 +45,7 @@ use reality_core::transport::tcp_tls::{
 };
 use reality_core::transport::{dial, TcpVlessStream, TransportConfig};
 use reality_core::vless::{Address, Command as VlessCommand, VlessConfig};
+#[cfg(feature = "vmess")]
 use reality_core::vmess::{
     aead as vmess_aead, body as vmess_body, header as vmess_header, response as vmess_response,
 };
@@ -2034,6 +2036,7 @@ fn trojan_inbound(
     ])
 }
 
+#[cfg(feature = "shadowsocks")]
 fn shadowsocks_inbound(port: u16, method: &str, password: &str) -> serde_json_lite::Value {
     obj(vec![
         ("listen", s("127.0.0.1")),
@@ -2053,6 +2056,7 @@ fn shadowsocks_inbound(port: u16, method: &str, password: &str) -> serde_json_li
 /// Classic Shadowsocks AEAD TCP and native UDP against the independent Xray server.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "нужен Xray-core: scripts/interop_xray.sh"]
+#[cfg(feature = "shadowsocks")]
 async fn shadowsocks_aead_tcp_udp_against_xray() {
     ensure_crypto_provider();
     init_log();
@@ -2107,6 +2111,7 @@ async fn shadowsocks_aead_tcp_udp_against_xray() {
 /// SIP022 TCP and native UDP against the pinned independent Xray-core server.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "нужен Xray-core: scripts/interop_xray.sh"]
+#[cfg(feature = "shadowsocks")]
 async fn shadowsocks_2022_tcp_udp_against_xray() {
     ensure_crypto_provider();
     init_log();
@@ -2624,6 +2629,7 @@ async fn doq_through_vless_against_xray() {
 
 #[tokio::test]
 #[ignore = "нужен Xray-core: scripts/interop_xray.sh"]
+#[cfg(feature = "vmess")]
 async fn vmess_aead_tcp_echo_against_xray() {
     let echo_port = start_echo().await;
     let inbound_port = free_port();

@@ -8,8 +8,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::config::{self, OutboundKind};
+#[cfg(feature = "hysteria2")]
+use super::hysteria2_out;
 use super::outbound::{self, Outbound};
-use super::{http_connect_out, hysteria2_out, shadowsocks_out, socks_out, trojan_out};
+#[cfg(feature = "shadowsocks")]
+use super::shadowsocks_out;
+use super::{http_connect_out, socks_out, trojan_out};
 use crate::error::{Error, Result};
 
 /// Build one server-backed proxy outbound from its validated typed config.
@@ -24,8 +28,26 @@ pub(super) fn build_proxy(
     let proxy: Arc<dyn Outbound> = match config.kind() {
         OutboundKind::Vless => Arc::new(build_vless(config)?),
         OutboundKind::Trojan => Arc::new(build_trojan(config)?),
-        OutboundKind::Hysteria2 => Arc::new(build_hysteria2(config)?),
-        OutboundKind::Shadowsocks => Arc::new(build_shadowsocks(config)?),
+        OutboundKind::Hysteria2 => {
+            #[cfg(feature = "hysteria2")]
+            {
+                Arc::new(build_hysteria2(config)?)
+            }
+            #[cfg(not(feature = "hysteria2"))]
+            return Err(Error::Config(
+                "protocol disabled at build time: hysteria2".into(),
+            ));
+        }
+        OutboundKind::Shadowsocks => {
+            #[cfg(feature = "shadowsocks")]
+            {
+                Arc::new(build_shadowsocks(config)?)
+            }
+            #[cfg(not(feature = "shadowsocks"))]
+            return Err(Error::Config(
+                "protocol disabled at build time: shadowsocks".into(),
+            ));
+        }
         OutboundKind::Socks5 => {
             let settings = config
                 .socks5()
@@ -76,6 +98,7 @@ pub(super) fn build_proxy(
     Ok(proxy)
 }
 
+#[cfg(feature = "hysteria2")]
 #[allow(
     clippy::expect_used,
     reason = "invariant: called only for an outbound of type Hysteria 2"
@@ -94,6 +117,7 @@ fn build_hysteria2(config: &config::OutboundConfig) -> Result<hysteria2_out::Hys
     Ok(hysteria2_out::Hysteria2Outbound::new(config.tag.clone(), hysteria).with_roots(roots))
 }
 
+#[cfg(feature = "shadowsocks")]
 #[allow(
     clippy::expect_used,
     reason = "invariant: called only for an outbound of type Shadowsocks"
@@ -201,6 +225,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn factory_builds_hysteria2_from_singbox_config() {
         let config = config::Config::parse(
             r#"{"outbounds":[{"type":"hysteria2","tag":"hy2","server":"example.com","server_port":443,"password":"secret","tls":{"server_name":"edge.example"}}]}"#,
@@ -218,6 +243,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn factory_builds_shadowsocks_from_singbox_aead_config_and_redacts_password() {
         let config = config::Config::parse(
             r#"{"outbounds":[{"type":"shadowsocks","tag":"ss","server":"ss.example","server_port":8388,"method":"aes-256-gcm","password":"private-secret"}]}"#,
@@ -236,6 +262,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn shadowsocks_rejects_legacy_ciphers() {
         for method in ["aes-256-cfb", "rc4-md5"] {
             let text = format!(
@@ -246,6 +273,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn factory_builds_sip022_with_a_fixed_length_psk() {
         let config = config::Config::parse(
             r#"{"outbounds":[{"type":"shadowsocks","tag":"ss22","server":"ss.example","server_port":8388,"method":"2022-blake3-aes-128-gcm","password":"AAAAAAAAAAAAAAAAAAAAAA=="}]}"#,
@@ -259,6 +287,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn factory_rejects_unreadable_hysteria2_ca_file() {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -282,6 +311,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn factory_loads_custom_hysteria2_ca_file() {
         let key_pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let cert = rcgen::CertificateParams::new(vec!["test-ca.local".into()])

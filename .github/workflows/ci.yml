@@ -99,6 +99,7 @@ jobs:
       - run: cargo check --locked -p reality-net --lib
       - run: cargo check --locked -p reality-transport --lib
       - run: cargo check --locked --workspace --all-targets
+      - run: cargo check --locked -p reality-client -p reality-ffi --no-default-features
 
   coverage:
     if: github.event_name != 'schedule'

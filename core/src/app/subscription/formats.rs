@@ -138,6 +138,7 @@ fn parse_lines(text: &str, out: &mut NormalizedSubscription) {
             continue;
         };
         let scheme = scheme.to_ascii_lowercase();
+        #[cfg(feature = "hysteria2")]
         if scheme == "hysteria2" || scheme == "hy2" {
             match crate::hysteria2::Hysteria2Config::parse(line) {
                 Ok(config) => out.servers.push(NormalizedServer {
@@ -149,6 +150,7 @@ fn parse_lines(text: &str, out: &mut NormalizedSubscription) {
             }
             continue;
         }
+        #[cfg(feature = "shadowsocks")]
         if scheme == "ss" {
             match shadowsocks::config::ServerConfig::from_url(line) {
                 Ok(config) if crate::shadowsocks_protocol::validate_supported(&config).is_ok() => {
@@ -243,8 +245,16 @@ fn js_str(v: &serde_json::Value, path: &[&str]) -> String {
         .to_string()
 }
 
+#[cfg(not(feature = "hysteria2"))]
+pub(crate) fn singbox_hysteria2_uri(_: &serde_json::Value) -> Result<Option<String>> {
+    Err(Error::Config(
+        "protocol disabled at build time: hysteria2".into(),
+    ))
+}
+
 /// Преобразовать URI-представимое подмножество sing-box Hysteria2 в каноническую
 /// модель URI. Опции, которые нельзя сохранить, пропускаются явно.
+#[cfg(feature = "hysteria2")]
 pub(crate) fn singbox_hysteria2_uri(o: &serde_json::Value) -> Result<Option<String>> {
     let invalid =
         |field: &str| Error::Config(format!("Hysteria 2 sing-box: {field} has the wrong type"));
@@ -458,6 +468,7 @@ fn parse_singbox(text: &str, out: &mut NormalizedSubscription) -> Result<()> {
         let scheme = match ty.as_str() {
             "vless" => "vless",
             "trojan" => "trojan",
+            #[cfg(feature = "hysteria2")]
             "hysteria2" => {
                 match singbox_hysteria2_uri(&o) {
                     Ok(Some(link)) => {
@@ -482,6 +493,7 @@ fn parse_singbox(text: &str, out: &mut NormalizedSubscription) -> Result<()> {
                 }
                 continue;
             }
+            #[cfg(feature = "shadowsocks")]
             "shadowsocks" => {
                 match singbox_shadowsocks_uri(&o) {
                     Ok(Some(link)) => {
@@ -594,6 +606,7 @@ fn parse_clash(text: &str, out: &mut NormalizedSubscription) -> Result<()> {
         .unwrap_or_default();
     for p in list {
         let ty = js_str(&p, &["type"]);
+        #[cfg(feature = "shadowsocks")]
         if ty == "ss" || ty == "shadowsocks" {
             let unsupported = ["plugin", "plugin-opts", "udp-over-tcp"];
             if unsupported.iter().any(|key| {
@@ -771,6 +784,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn imports_classic_shadowsocks_from_sip002_singbox_and_clash() {
         let sip002 = b"ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ@ss.example:8388#node";
         let parsed = parse_typed(sip002).unwrap();
@@ -793,6 +807,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn imports_sip022_singbox_record_without_changing_legacy_uri_parsing() {
         let singbox = br#"{"outbounds":[{"type":"shadowsocks","tag":"ss22","server":"ss.example","server_port":8388,"method":"2022-blake3-aes-128-gcm","password":"AAAAAAAAAAAAAAAAAAAAAA=="}]}"#;
         let parsed = parse_typed(singbox).unwrap();
@@ -827,6 +842,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "shadowsocks")]
     fn skips_classic_shadowsocks_records_with_unimplemented_extensions() {
         let singbox = br#"{"outbounds":[{"type":"shadowsocks","tag":"ss","server":"ss.example","server_port":8388,"method":"aes-256-gcm","password":"password","plugin":"v2ray-plugin"}]}"#;
         let parsed = parse_typed(singbox).unwrap();
@@ -838,6 +854,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn parses_hysteria2_uri_lists_and_singbox_subset_without_losing_secrets() {
         let uri = b"hy2://user%2Btag%3Asecret@[2001:db8::1]:2080,3000-3010/?sni=edge.example&obfs=salamander&obfs-password=cloak#node";
         let parsed = parse_typed(uri).unwrap();
@@ -861,6 +878,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn rejects_unrepresentable_hysteria2_options_and_preserves_uri_boundary() {
         let json = br#"{"outbounds":[{"type":"hysteria2","tag":"hy2","server":"example.com","server_port":443,"password":"secret","up_mbps":100}]}"#;
         let parsed = parse_typed(json).unwrap();
@@ -895,6 +913,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn subscription_debug_output_redacts_hysteria2_credentials() {
         let parsed = parse_typed(
             b"hy2://uri-secret@example.com:443?obfs=salamander&obfs-password=obfs-secret#node",
