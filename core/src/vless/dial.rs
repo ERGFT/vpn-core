@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! VLESS request setup over established transport channels.
+use super::{vless_connect, Address, Command, VlessStream};
+use crate::error::Result;
+use crate::transport::ws::{connect_ws, WsVlessStream};
+use crate::transport::TransportConfig;
+use uuid::Uuid;
+
+/// Полное открытие соединения Этапа 4 (WS): TCP -> TLS -> WS upgrade ->
+/// заголовок запроса VLESS (ответ снимается
+/// лениво, см. `vless_connect`).
+pub async fn connect_and_handshake_ws(
+    cfg: &TransportConfig,
+    id: &Uuid,
+    target: Address,
+    target_port: u16,
+) -> Result<VlessStream<WsVlessStream>> {
+    connect_command_ws_config(cfg, id, Command::Tcp, target, target_port).await
+}
+
+/// Как [`connect_and_handshake_ws`], но с явной командой VLESS (TCP/UDP).
+pub async fn connect_command_ws_config(
+    cfg: &TransportConfig,
+    id: &Uuid,
+    command: Command,
+    target: Address,
+    target_port: u16,
+) -> Result<VlessStream<WsVlessStream>> {
+    let stream = connect_ws(cfg).await?;
+    vless_connect(stream, id, command, &target, target_port).await
+}
