@@ -78,6 +78,14 @@ scripts/ci.sh           # все дополнительные проверки, 
   `python scripts/check_doc_links.py`; отдельно сверьте смысл RU/EN, команды,
   конфигурационные примеры и ограничения.
 
+### Обновление документации на GitHub
+
+Проверка Documentation заново строит справочники, карту и таблицы архитектуры. При расхождении она останавливает проверку и прикладывает патч. После завершения CI задание Documentation proposal проверяет патч по списку разрешённых путей и границам блоков. Для открытого PR из этого репозитория оно открывает исправление в его ветку. Для основной ветки оно предлагает отдельный PR в `main`. Форки получают только патч. Изменения вне генерируемых блоков требуют обычной редакторской проверки.
+
+Если GitHub запросит подтверждение запуска проверок, нажмите **Approve workflows to run**. Это разрешает запуск проверок. Вливайте PR только после успешного завершения всех проверок текущего коммита. Бот не одобряет и не сливает PR. После принятия исправления проверьте повторный запуск CI исходного PR.
+
+CI сверяет файлы также по понедельникам. В Actions → Documentation audit по вторникам доступен отчёт о внешних ссылках, первого числа месяца — список изменённых исходников и потенциально устаревших руководств. Для тегов `v*` сохраняется снимок документации в артефактах Actions. Сетевые ошибки не доказывают, что ссылка удалена. Проверки не используют ИИ или внешние ключи.
+
 ## Уязвимости
 
 Не открывайте публичный issue — см. [SECURITY.md](SECURITY.md).
@@ -162,6 +170,14 @@ same script: the Linux and Windows jobs cover different parts of the project.
   checks. For documentation changes, run `git diff --check` and
   `python scripts/check_doc_links.py`; also compare RU/EN meaning, commands,
   configuration examples, and limitations.
+
+### Documentation updates on GitHub
+
+Documentation rebuilds the references, map and architecture tables. Stale output fails the check and produces a patch. After CI completes, Documentation proposal checks allowed paths and marked regions. It targets the source branch of an open same-repository PR or opens a separate PR against `main` for default-branch drift. Forks receive only the patch. Review prose outside generated regions separately.
+
+Select **Approve workflows to run** if GitHub asks to start checks. Merge only once every check on the current revision succeeds. The bot neither approves nor merges. Verify the original PR runs CI again after merging the correction.
+
+CI also checks drift on Mondays. Actions → Documentation audit reports external links on Tuesdays and source coverage on the first day of each month. Tags matching `v*` receive documentation snapshots as Actions artifacts. Network errors do not establish that a link is dead. No AI or external keys are required.
 
 ## Vulnerabilities
 

@@ -39,7 +39,6 @@ env:
 jobs:
   documentation:
     name: Documentation
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

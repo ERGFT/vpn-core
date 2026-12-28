@@ -1,0 +1,56 @@
+name: Documentation proposal
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  locate:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      found: ${{ steps.patch.outputs.found }}
+    steps:
+      - id: patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=documentation-patch" \
+            --jq '[.artifacts[] | select(.expired == false and .size_in_bytes < 2000000)] | length')
+          if [[ "$count" == 1 ]]; then echo "found=yes" >> "$GITHUB_OUTPUT"; fi
+
+  propose:
+    needs: locate
+    if: needs.locate.outputs.found == 'yes'
+    concurrency: docs-proposal-${{ github.event.workflow_run.head_sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      # Only the trusted default branch supplies code. Treat the artifact as data.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: documentation-patch
+          path: ${{ runner.temp }}/docs-input
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Propose only reviewed file types and generated sections
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATCH_DIR: ${{ runner.temp }}/docs-input
+        run: python3 -I scripts/doc_proposal.py
