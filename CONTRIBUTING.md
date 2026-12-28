@@ -46,7 +46,7 @@ scripts/ci.sh           # все дополнительные проверки, 
   (`cargo +nightly fuzz run -O <цель>`; CI гоняет их каждую ночь,
   `.github/workflows/fuzz.yml`).
 - Перед правками запустите `python scripts/doc_impact.py --base origin/main` для закоммиченных изменений или передайте пути к исходникам. Правила `docs/doc-map.json` связывают пути с номерами разделов архитектуры и парами руководств. Список подсказывает, что перечитать. Сохраняйте исторические отчёты без изменений.
-- При переносе файлов обновите [карту модулей](docs/PROJECT_MAP.md), её английскую версию и пути в `docs/project-map.html`. Список руководств и исторических записей выдаёт `python scripts/doc_inventory.py`.
+- При переносе файлов обновите пути в `docs/components.json` и выполните `python scripts/doc_sync.py --write` (Python 3.11+ и Cargo). Список руководств и исторических записей выдаёт `python scripts/doc_inventory.py`.
 - Меняется то, что видит пользователь, — обновите `README.md` и
   `README.en.md`, нужную страницу в `docs/` и допишите строку в
   `CHANGELOG.md` (раздел «Не выпущено»). Где что: README — что доступно
@@ -152,6 +152,7 @@ same script: the Linux and Windows jobs cover different parts of the project.
   sending check that both versions have the same sections, commands,
   statuses and links.
 - Run `python scripts/doc_impact.py --base origin/main` for committed changes or pass source paths. Rules in `docs/doc-map.json` map paths to architecture sections and guide pairs. Review the suggested scope and preserve historical reports.
+- Maintain paths in `docs/components.json` and run `python scripts/doc_sync.py --write` (Python 3.11+ and Cargo).
 - Run `python scripts/doc_inventory.py` to distinguish current guides from historical reports.
 - **Documentation follows VCTWS 1.0.** Before editing, identify the primary
   source document and check the [standard](docs/STYLE_GUIDE.en.md) and

@@ -51,24 +51,34 @@ A failed preparation keeps the old rules active. A successful reload routes new 
 
 Arrows point from a consumer to a local dependency. External packages are omitted.
 
+<!-- generated:map -->
 ```mermaid
 flowchart TD
-    cli["reality-client"] --> core["reality-core"]
-    ffi["reality-ffi"] --> core
-    probe["fpcheck"] --> core
-    bench["bench"] --> core
-    core --> net["reality-net"]
-    core --> relay["reality-relay"]
-    core --> transport["reality-transport"]
-    core --> errors["reality-errors"]
-    net --> errors
-    relay --> errors
-    transport --> errors
+    pkg0["bench"]
+    pkg0 --> pkg3
+    pkg1["fpcheck"]
+    pkg1 --> pkg3
+    pkg2["reality-client"]
+    pkg2 --> pkg3
+    pkg3["reality-core"]
+    pkg3 --> pkg4
+    pkg3 --> pkg6
+    pkg3 --> pkg7
+    pkg3 --> pkg8
+    pkg4["reality-errors"]
+    pkg5["reality-ffi"]
+    pkg5 --> pkg3
+    pkg6["reality-net"]
+    pkg6 --> pkg4
+    pkg7["reality-relay"]
+    pkg7 --> pkg4
+    pkg8["reality-transport"]
+    pkg8 --> pkg4
 ```
 
 ## Entry points and control
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | CLI | Client and service startup | [`bin/client/src/main.rs`](../bin/client/src/main.rs) |
 | SDK · C ABI | Embedded lifecycle and host callbacks | [`ffi/src/lib.rs`](../ffi/src/lib.rs) · [`ffi/include/reality.h`](../ffi/include/reality.h) |
@@ -78,7 +88,7 @@ flowchart TD
 
 ## Ingress
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | App · Controller | Build, start, reload and stop | [`core/src/app/mod.rs`](../core/src/app/mod.rs) · [`core/src/app/composition.rs`](../core/src/app/composition.rs) · [`core/src/app/outbound_factory.rs`](../core/src/app/outbound_factory.rs) |
 | SOCKS5 · HTTP | Accept clients and handle mixed mode | [`core/src/app/proxy_in.rs`](../core/src/app/proxy_in.rs) · [`core/src/app/http_in.rs`](../core/src/app/http_in.rs) · [`core/src/socks5`](../core/src/socks5) |
@@ -88,7 +98,7 @@ flowchart TD
 
 ## Routing and state
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | Router | First matching rule or default outbound | [`core/src/app/router.rs`](../core/src/app/router.rs) · [`core/src/app/rules.rs`](../core/src/app/rules.rs) |
 | Matchers | Domains, IPs, geo data and rule sets | [`core/src/app/matchers.rs`](../core/src/app/matchers.rs) · [`core/src/app/geo.rs`](../core/src/app/geo.rs) · [`core/src/app/ruleset.rs`](../core/src/app/ruleset.rs) |
@@ -98,7 +108,7 @@ flowchart TD
 
 ## Outbounds and protocols
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | Outbounds | Direct, block, DNS and proxy outbounds | [`core/src/app/outbound.rs`](../core/src/app/outbound.rs) · [`core/src/app/outbound`](../core/src/app/outbound) · [`core/src/app/socks_out.rs`](../core/src/app/socks_out.rs) · [`core/src/app/http_connect_out.rs`](../core/src/app/http_connect_out.rs) |
 | VLESS · Vision | Commands, Vision, multiplexing and XUDP | [`core/src/app/vless_out.rs`](../core/src/app/vless_out.rs) · [`core/src/vless/dial.rs`](../core/src/vless/dial.rs) · [`core/src/vless/protocol.rs`](../core/src/vless/protocol.rs) · [`core/src/vless/vision.rs`](../core/src/vless/vision.rs) · [`core/src/vless/mux.rs`](../core/src/vless/mux.rs) · [`core/src/vless/xudp.rs`](../core/src/vless/xudp.rs) |
@@ -108,7 +118,7 @@ flowchart TD
 
 ## Networking
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | Channels | TCP, WebSocket, gRPC, HTTPUpgrade and XHTTP | [`core/src/transport/mod.rs`](../core/src/transport/mod.rs) · [`core/src/transport/config.rs`](../core/src/transport/config.rs) · [`core/src/transport/ws.rs`](../core/src/transport/ws.rs) · [`core/src/transport/grpc.rs`](../core/src/transport/grpc.rs) · [`core/src/transport/httpupgrade.rs`](../core/src/transport/httpupgrade.rs) · [`core/src/transport/xhttp.rs`](../core/src/transport/xhttp.rs) · [`core/src/transport/xhttp_settings.rs`](../core/src/transport/xhttp_settings.rs) |
 | TLS · REALITY | Dialing, client profile and server verification | [`core/src/transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) · [`core/src/reality`](../core/src/reality) · [`core/src/fingerprint`](../core/src/fingerprint) · [`vendor/rustls-reality-patch`](../vendor/rustls-reality-patch) |
@@ -118,12 +128,13 @@ flowchart TD
 
 ## Engineering and delivery
 
-| Component | Purpose | Source |
+| Component | Purpose | Sources |
 |---|---|---|
 | Checks | Integration and interoperability | [`core/tests`](../core/tests) · [`scripts/interop_xray.sh`](../scripts/interop_xray.sh) · [`scripts/interop_hysteria2.sh`](../scripts/interop_hysteria2.sh) · [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
 | Experimental | VMess outside runtime routing and ClientHello analysis | [`core/src/vmess.rs`](../core/src/vmess.rs) · [`core/src/vmess`](../core/src/vmess) · [`bin/fpcheck`](../bin/fpcheck) |
 | Benchmarks | Measurements and fuzzing | [`bench`](../bench) · [`fuzz`](../fuzz) · [`.github/workflows/fuzz.yml`](../.github/workflows/fuzz.yml) |
 | SDK and release | Package, check C ABI and publish | [`scripts/package_ffi_sdk.py`](../scripts/package_ffi_sdk.py) · [`scripts/check_ffi_abi.py`](../scripts/check_ffi_abi.py) · [`scripts/test_ffi_sdk_consumer.py`](../scripts/test_ffi_sdk_consumer.py) · [`.github/workflows/release.yml`](../.github/workflows/release.yml) |
 | Dependencies | Workspace and local patches | [`Cargo.toml`](../Cargo.toml) · [`Cargo.lock`](../Cargo.lock) · [`vendor/smoltcp-window-patch`](../vendor/smoltcp-window-patch) |
+<!-- /generated:map -->
 
 [Architecture](ARCHITECTURE.en.md) · [Repository](REPOSITORY.en.md) · [Documentation](README.en.md)

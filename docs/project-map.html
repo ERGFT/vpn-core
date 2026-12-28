@@ -15,6 +15,33 @@
 <footer id="hint"></footer>
 </main>
 <script>
+// generated:components
+const rows=[
+ [
+  "Запуск и управление",
+  "Entry points and control"
+ ],
+ [
+  "Приём трафика",
+  "Ingress"
+ ],
+ [
+  "Решения и состояние",
+  "Routing and state"
+ ],
+ [
+  "Выходы и протоколы",
+  "Outbounds and protocols"
+ ],
+ [
+  "Сетевой слой",
+  "Networking"
+ ],
+ [
+  "Разработка и доставка",
+  "Engineering and delivery"
+ ]
+];
 const nodes=[
  {
   "id": "cli",
@@ -651,7 +678,135 @@ const nodes=[
   ]
  }
 ];
-const rows=[['Запуск и управление','Entry points and control'],['Приём трафика','Ingress'],['Решения и состояние','Routing and state'],['Выходы и протоколы','Outbounds and protocols'],['Сетевой слой','Networking'],['Разработка и доставка','Engineering and delivery']];
+const sources=[
+ "bench/src/bin/memwatch.rs",
+ "bench/src/bin/warmup_probe.rs",
+ "bin/client/src/logfile.rs",
+ "bin/client/src/main.rs",
+ "bin/client/src/sysproxy.rs",
+ "bin/client/src/winservice.rs",
+ "bin/fpcheck/src/main.rs",
+ "core/src/app/access.rs",
+ "core/src/app/api.rs",
+ "core/src/app/clash.rs",
+ "core/src/app/composition.rs",
+ "core/src/app/config/files.rs",
+ "core/src/app/config/link.rs",
+ "core/src/app/config/mod.rs",
+ "core/src/app/config/obj.rs",
+ "core/src/app/config/outbound.rs",
+ "core/src/app/config/parse.rs",
+ "core/src/app/config/paths.rs",
+ "core/src/app/config/singbox.rs",
+ "core/src/app/config/xray.rs",
+ "core/src/app/dns/cache.rs",
+ "core/src/app/dns/fakeip.rs",
+ "core/src/app/dns/mod.rs",
+ "core/src/app/dns/policy.rs",
+ "core/src/app/dns/upstream.rs",
+ "core/src/app/dns_in.rs",
+ "core/src/app/events.rs",
+ "core/src/app/geo.rs",
+ "core/src/app/group.rs",
+ "core/src/app/http_client.rs",
+ "core/src/app/http_connect_out.rs",
+ "core/src/app/http_in.rs",
+ "core/src/app/hysteria2_out.rs",
+ "core/src/app/matchers.rs",
+ "core/src/app/mod.rs",
+ "core/src/app/outbound.rs",
+ "core/src/app/outbound/block.rs",
+ "core/src/app/outbound/direct.rs",
+ "core/src/app/outbound/dns.rs",
+ "core/src/app/outbound_factory.rs",
+ "core/src/app/protocol_architecture_test.rs",
+ "core/src/app/proxy_in.rs",
+ "core/src/app/router.rs",
+ "core/src/app/rules.rs",
+ "core/src/app/ruleset.rs",
+ "core/src/app/shadowsocks_out.rs",
+ "core/src/app/sniff.rs",
+ "core/src/app/sniff_quic.rs",
+ "core/src/app/socks_out.rs",
+ "core/src/app/stats.rs",
+ "core/src/app/stats/view.rs",
+ "core/src/app/subscription.rs",
+ "core/src/app/subscription/formats.rs",
+ "core/src/app/subscription/schedule.rs",
+ "core/src/app/trojan_out.rs",
+ "core/src/app/tun/host.rs",
+ "core/src/app/tun/mod.rs",
+ "core/src/app/tun/route.rs",
+ "core/src/app/tun/route/linux.rs",
+ "core/src/app/tun/route/windows.rs",
+ "core/src/app/tun/udp.rs",
+ "core/src/app/tun/wfp.rs",
+ "core/src/app/vless_out.rs",
+ "core/src/connection_owner.rs",
+ "core/src/error.rs",
+ "core/src/fingerprint/capture.rs",
+ "core/src/fingerprint/chrome_profile.rs",
+ "core/src/fingerprint/client_hello.rs",
+ "core/src/fingerprint/ja3.rs",
+ "core/src/fingerprint/ja4.rs",
+ "core/src/fingerprint/mod.rs",
+ "core/src/fingerprint/profiles.rs",
+ "core/src/fsutil.rs",
+ "core/src/hostname.rs",
+ "core/src/http1.rs",
+ "core/src/hysteria2.rs",
+ "core/src/hysteria2_obfs.rs",
+ "core/src/hysteria2_socket.rs",
+ "core/src/hysteria2_transport.rs",
+ "core/src/hysteria2_udp.rs",
+ "core/src/lib.rs",
+ "core/src/net_protect.rs",
+ "core/src/net_protect/windows.rs",
+ "core/src/reality/auth.rs",
+ "core/src/reality/hook.rs",
+ "core/src/reality/mod.rs",
+ "core/src/reality/verifier.rs",
+ "core/src/redact.rs",
+ "core/src/relay.rs",
+ "core/src/shadowsocks_protocol.rs",
+ "core/src/socks5/mod.rs",
+ "core/src/socks5/udp.rs",
+ "core/src/transport/browser_headers.rs",
+ "core/src/transport/browser_mimic.rs",
+ "core/src/transport/config.rs",
+ "core/src/transport/grpc.rs",
+ "core/src/transport/httpupgrade.rs",
+ "core/src/transport/mod.rs",
+ "core/src/transport/noise.rs",
+ "core/src/transport/quic.rs",
+ "core/src/transport/tcp_tls.rs",
+ "core/src/transport/ws.rs",
+ "core/src/transport/xhttp.rs",
+ "core/src/transport/xhttp_settings.rs",
+ "core/src/trojan.rs",
+ "core/src/vless/dial.rs",
+ "core/src/vless/mod.rs",
+ "core/src/vless/mux.rs",
+ "core/src/vless/protocol.rs",
+ "core/src/vless/udp.rs",
+ "core/src/vless/uri.rs",
+ "core/src/vless/vision.rs",
+ "core/src/vless/xudp.rs",
+ "core/src/vmess.rs",
+ "core/src/vmess/aead.rs",
+ "core/src/vmess/body.rs",
+ "core/src/vmess/header.rs",
+ "core/src/vmess/response.rs",
+ "crates/errors/src/lib.rs",
+ "crates/net/src/lib.rs",
+ "crates/relay/src/lib.rs",
+ "crates/transport/src/fragment.rs",
+ "crates/transport/src/h2pool.rs",
+ "crates/transport/src/lib.rs",
+ "crates/transport/src/raw.rs",
+ "ffi/src/lib.rs"
+];
+// /generated:components
 const colors=['#98afff','#6fcbbd','#ffbe78','#ca9dfa','#6eb7ed','#a4b5c8'];
 const el=id=>document.getElementById(id),board=el('board'),info=el('detail'),search=el('find'),svg=board.querySelector('svg');
 let en=Number(location.hash==='#en'),current='router';
@@ -684,11 +839,18 @@ function render(){
  const hits=nodes.filter(n=>[...n.label,...n.paths,...n.desc].join(' ').toLowerCase().includes(q));
  for(const n of nodes){const b=el('n-'+n.id);b.setAttribute('aria-pressed',String(n===item));b.className=n===item?'':incoming.includes(n)||out.includes(n)?'related':'dim';if(q&&hits.includes(n))b.classList.add('hit')}
  info.replaceChildren();info.scrollTop=0;
- if(q){add(info,'h3',t('Найдено','Results')+' · '+hits.length);hits.forEach(n=>card(info,n))}
+ if(q){
+  add(info,'h3',t('Компоненты','Components')+' · '+hits.length);hits.forEach(n=>card(info,n));
+  const files=sources.filter(p=>p.toLowerCase().includes(q));
+  add(info,'h3',t('Файлы Rust','Rust files')+' · '+files.length);
+  for(const p of files.slice(0,12))source(p);
+  if(files.length>12)add(info,'p',t('Уточните запрос для остальных файлов','Refine your query to narrow the results'));
+ }
  add(info,'small',rows[item.row][en]);add(info,'h2',item.label[en]);add(info,'p',item.desc[en]);
  for(const [title,list] of [[t('Связи →','Outgoing →'),out],[t('Входящие ←','Incoming ←'),incoming]])if(list.length){add(info,'h3',title);list.forEach(n=>card(info,n))}
  add(info,'h3',t('Исходники','Source'));
- for(const p of item.paths){const a=add(info,'a',p);a.href='https://github.com/ERGFT/vpn-core/'+(p.split('/').pop().includes('.')?'blob':'tree')+'/main/'+p;a.target='_blank';a.rel='noopener noreferrer'}
+ for(const p of item.paths)source(p);
+ function source(p){const a=add(info,'a',p);a.href='https://github.com/ERGFT/vpn-core/'+(p.split('/').pop().includes('.')?'blob':'tree')+'/main/'+p;a.target='_blank';a.rel='noopener noreferrer'}
  requestAnimationFrame(draw)
 }
 el('lang').onclick=()=>{en=1-en;location.hash=en?'en':'ru';build()};el('reset').onclick=()=>{current='router';search.value='';render()};search.oninput=render;window.addEventListener('resize',draw);build();
