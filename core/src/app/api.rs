@@ -351,6 +351,7 @@ impl Api {
 
     pub async fn serve(self: Arc<Self>, l: TcpListener) -> Result<()> {
         let local = l.local_addr()?;
+        let mut clients = tokio::task::JoinSet::new();
         let sem = Arc::new(tokio::sync::Semaphore::new(32));
         loop {
             // Транзиентная ошибка accept (EMFILE/ECONNABORTED) не должна
@@ -376,7 +377,8 @@ impl Api {
                 continue;
             };
             let me = self.clone();
-            tokio::spawn(async move {
+            while clients.try_join_next().is_some() {}
+            clients.spawn(async move {
                 let _p = permit;
                 me.handle(s, local).await;
             });
