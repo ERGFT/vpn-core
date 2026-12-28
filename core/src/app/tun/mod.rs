@@ -19,6 +19,7 @@
 //! Собственные соединения клиента в TUN не попадают: см.
 //! [`crate::net_protect`] и [`route`].
 
+mod host;
 pub mod route;
 mod udp;
 #[cfg(windows)]
@@ -147,17 +148,7 @@ impl TunInbound {
     pub fn create_device(&self) -> Result<TunDevice> {
         let s = &self.settings;
         if let Some(fd) = s.fd {
-            #[cfg(unix)]
-            if let Some(owner) = &s.fd_owner {
-                use std::os::fd::IntoRawFd;
-                let duplicate = owner.try_clone().map_err(|e| {
-                    Error::Config(format!(
-                        "tun: не удалось дублировать системный дескриптор: {e}"
-                    ))
-                })?;
-                return self.device_from_fd(duplicate.into_raw_fd());
-            }
-            return self.device_from_fd(fd);
+            return self.host_device(fd);
         }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
@@ -172,7 +163,7 @@ impl TunInbound {
     }
 
     /// Создать интерфейс по имени (десктоп: Linux, Windows, macOS). На
-    /// Android и iOS в tun-rs такого нет — там только [`Self::device_from_fd`].
+    /// Android и iOS в tun-rs такого нет — там только [`Self::host_device`].
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn create_named(&self) -> Result<TunDevice> {
         let s = &self.settings;
@@ -248,29 +239,6 @@ impl TunInbound {
             if_index,
             dev,
         })
-    }
-
-    /// Устройство из готового дескриптора (режим библиотеки).
-    #[cfg(unix)]
-    fn device_from_fd(&self, fd: i32) -> Result<TunDevice> {
-        // SAFETY: дескриптор передан владельцем (приложение отдало его
-        // ядру) и дальше закрывается только устройством.
-        let dev = unsafe { tun_rs::AsyncDevice::from_fd(fd) }
-            .map_err(|e| Error::Config(format!("tun: дескриптор {fd}: {e}")))?;
-        tracing::info!(fd, "tun: устройство из готового дескриптора");
-        Ok(TunDevice {
-            name: self.settings.name.clone(),
-            has_v6: self.settings.inet6.is_some(),
-            if_index: None,
-            dev,
-        })
-    }
-
-    #[cfg(not(unix))]
-    fn device_from_fd(&self, _fd: i32) -> Result<TunDevice> {
-        Err(Error::Config(
-            "tun: готовый дескриптор — только на Unix (Android, iOS, Linux)".into(),
-        ))
     }
 
     /// Принимать соединения из интерфейса.
@@ -366,10 +334,7 @@ impl TunInbound {
             inbound: self.tag.clone(),
             source: src,
             network: Network::Tcp,
-            user_id: router
-                .needs_owner()
-                .then(|| crate::connection_owner::resolve(Network::Tcp, src, dst))
-                .flatten(),
+            user_id: host::owner(router.needs_owner(), Network::Tcp, src, dst),
             target: ip_address(dst.ip()),
             port: dst.port(),
             sniffed: None,
@@ -428,10 +393,7 @@ impl TunInbound {
             inbound: self.tag.clone(),
             source: src,
             network: Network::Udp,
-            user_id: router
-                .needs_owner()
-                .then(|| crate::connection_owner::resolve(Network::Udp, src, dst))
-                .flatten(),
+            user_id: host::owner(router.needs_owner(), Network::Udp, src, dst),
             target: ip_address(dst.ip()),
             port: dst.port(),
             sniffed: None,
