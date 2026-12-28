@@ -5,6 +5,7 @@ use crate::error::Result;
 use crate::transport::grpc::{connect_grpc, GrpcStream};
 use crate::transport::httpupgrade::{connect_httpupgrade, HttpUpgradeVlessStream};
 use crate::transport::ws::{connect_ws, WsVlessStream};
+use crate::transport::xhttp::{connect_xhttp, XhttpStream};
 use crate::transport::TransportConfig;
 use uuid::Uuid;
 
@@ -65,5 +66,17 @@ pub async fn connect_command_httpupgrade_config(
     target_port: u16,
 ) -> Result<VlessStream<HttpUpgradeVlessStream>> {
     let stream = connect_httpupgrade(cfg).await?;
+    vless_connect(stream, id, command, &target, target_port).await
+}
+
+/// Полное открытие соединения: транспорт + заголовок VLESS.
+pub async fn connect_command_xhttp_config(
+    cfg: &TransportConfig,
+    id: &Uuid,
+    command: Command,
+    target: Address,
+    target_port: u16,
+) -> Result<VlessStream<XhttpStream>> {
+    let stream = connect_xhttp(cfg).await?;
     vless_connect(stream, id, command, &target, target_port).await
 }
