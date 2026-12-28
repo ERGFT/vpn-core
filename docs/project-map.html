@@ -5,8 +5,10 @@
 <title>vpn-core · Project map</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0c1522;color:#edf5ff;font:15px/1.45 system-ui,sans-serif}main{max-width:1490px;margin:auto;padding:3vw}header,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:26px}h1,h2,h3,p{margin:0}h1{letter-spacing:-1px;font-size:clamp(23px,3vw,36px)}small,h3{color:#a6bad1;text-transform:uppercase;font-size:11px;letter-spacing:1.5px;font-weight:700}h3{margin:20px 0 9px}button,input{font:inherit;color:inherit;border:1px solid #354a63;background:#142236;border-radius:9px;padding:10px 12px;cursor:pointer;min-width:0}input{cursor:text;width:220px}button:hover,button:focus-visible,input:focus-visible{border-color:#8be7d0;outline:1px solid #8be7d0}.layout{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:28px}#board h3{background:#0c1522;width:fit-content;padding:0 6px 0 0;border-radius:3px}#board{position:relative;isolation:isolate}section{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}section button{font-size:clamp(11px,1vw,15px);min-height:62px;padding:7px;overflow-wrap:anywhere;font-weight:600;background:#18293e;border-top:3px solid var(--tone);position:relative}section button[aria-pressed=true]{color:#081523;background:#86e5cf;border-color:#86e5cf}section button.related{border-color:#7aafea;background:#1d3754}section button.dim{opacity:.74}section button.hit{box-shadow:0 0 0 2px #ffd082;opacity:1}svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}aside{padding:20px;background:#122034;border-radius:14px;align-self:start;position:sticky;top:12px;max-height:95vh;overflow:auto}aside p{color:#b8cce4;margin:10px 0}aside button{padding:5px 9px;margin:0 5px 5px 0;font-size:13px}a{color:#91dccc;text-decoration:none;display:block;overflow-wrap:anywhere;padding:5px 0;font:13px/1.4 ui-monospace,monospace}a:hover{text-decoration:underline}footer{margin-top:25px;color:#b3c8df} @media(max-width:970px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}section button{font-size:13px}}@media(max-width:600px){section{grid-template-columns:repeat(2,minmax(0,1fr))}section button{min-height:42px}svg{display:none}aside{position:sticky;bottom:0;max-height:40vh;border:1px solid #36516f}input{width:185px}}
+@media(max-width:970px){aside{grid-row:1;position:sticky;top:0;max-height:34vh;z-index:2;border:1px solid #36516f}.layout{gap:6px}#board button{scroll-margin-top:36vh}}
 </style>
 <main>
+<noscript>Для карты нужен JavaScript. Enable JavaScript to explore the map.</noscript>
 <header><div><small>vpn-core / Rust</small><h1 id="title"></h1></div>
 <div class="tools"><input id="find" type="search"><button id="lang"></button><button id="reset"></button></div></header>
 <div class="layout"><div id="board"><svg aria-hidden="true"></svg></div><aside id="detail" aria-live="polite"></aside></div>
@@ -681,7 +683,7 @@ function render(){
  const incoming=nodes.filter(n=>n.to.includes(current)),out=nodes.filter(n=>item.to.includes(n.id));
  const hits=nodes.filter(n=>[...n.label,...n.paths,...n.desc].join(' ').toLowerCase().includes(q));
  for(const n of nodes){const b=el('n-'+n.id);b.setAttribute('aria-pressed',String(n===item));b.className=n===item?'':incoming.includes(n)||out.includes(n)?'related':'dim';if(q&&hits.includes(n))b.classList.add('hit')}
- info.replaceChildren();
+ info.replaceChildren();info.scrollTop=0;
  if(q){add(info,'h3',t('Найдено','Results')+' · '+hits.length);hits.forEach(n=>card(info,n))}
  add(info,'small',rows[item.row][en]);add(info,'h2',item.label[en]);add(info,'p',item.desc[en]);
  for(const [title,list] of [[t('Связи →','Outgoing →'),out],[t('Входящие ←','Incoming ←'),incoming]])if(list.length){add(info,'h3',title);list.forEach(n=>card(info,n))}
@@ -689,6 +691,6 @@ function render(){
  for(const p of item.paths){const a=add(info,'a',p);a.href='https://github.com/ERGFT/vpn-core/'+(p.split('/').pop().includes('.')?'blob':'tree')+'/main/'+p;a.target='_blank';a.rel='noopener noreferrer'}
  requestAnimationFrame(draw)
 }
-el('lang').onclick=()=>{en=1-en;build()};el('reset').onclick=()=>{current='router';search.value='';render()};search.oninput=render;window.addEventListener('resize',draw);build();
+el('lang').onclick=()=>{en=1-en;location.hash=en?'en':'ru';build()};el('reset').onclick=()=>{current='router';search.value='';render()};search.oninput=render;window.addEventListener('resize',draw);build();
 </script>
 </html>

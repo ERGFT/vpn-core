@@ -2,7 +2,7 @@
 
 [Русский](PROJECT_MAP.md) · [English](PROJECT_MAP.en.md)
 
-Use the [interactive map](project-map.html) to search for a file or explore related modules. Download the HTML file and open it in a browser. The map works offline and the source links open GitHub.
+[Open the interactive map](https://ergft.github.io/vpn-core/#en). For offline use, double-click `open-map.cmd` on Windows or open [project-map.html](project-map.html) from a local checkout in a browser. GitHub displays the HTML source. Source links require internet access.
 
 ## Connection path
 
