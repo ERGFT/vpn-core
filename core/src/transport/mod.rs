@@ -18,17 +18,13 @@ pub use tcp_tls::{
     connect_tls_with_roots, CapturingTlsStream, SecureStream, TcpVlessStream, TlsBoxedStream,
 };
 
-use tokio::io::{AsyncRead, AsyncWrite};
 use uuid::Uuid;
 
 use crate::error::Result;
 use crate::vless::{Address, Command, Flow, VlessConfig};
 pub use config::{NetworkType, RealityParams, Security, TransportConfig};
 
-/// Любой поток, который возвращают транспорты (TCP/TLS/REALITY, Vision,
-/// WebSocket, gRPC), — чтобы вызывающему коду не знать конкретный тип.
-pub trait AsyncStream: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> AsyncStream for T {}
+pub use reality_net::AsyncStream;
 
 /// Открыть VLESS-сессию с командой `command` (TCP или UDP) до
 /// `target:port` через транспорт из ссылки (`type=`).

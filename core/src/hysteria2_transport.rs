@@ -20,8 +20,9 @@ use crate::error::{Error, Result};
 use crate::hysteria2::{Hysteria2Config, Obfuscation};
 use crate::hysteria2_obfs::SALAMANDER_OVERHEAD;
 use crate::hysteria2_udp::UdpDatagramMux;
-use crate::transport::{quic, tcp_tls, AsyncStream};
-use crate::vless::Address;
+use crate::transport::{quic, tcp_tls};
+use reality_net::Address;
+use reality_net::AsyncStream;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -118,7 +119,7 @@ impl Hysteria2Connection {
     /// Open one Hysteria UDP association on the shared QUIC connection.
     pub(crate) async fn open_udp_session(
         &self,
-    ) -> Result<std::sync::Arc<dyn crate::app::outbound::UdpSession>> {
+    ) -> Result<std::sync::Arc<dyn reality_net::UdpSession>> {
         if !self.auth.udp_supported {
             return Err(Error::Protocol(
                 "Hysteria 2: server did not enable UDP relay".into(),
@@ -543,7 +544,7 @@ mod tests {
         HYSTERIA_CC_RX, HYSTERIA_PADDING, HYSTERIA_UDP,
     };
     use crate::hysteria2::Hysteria2Config;
-    use crate::vless::Address;
+    use reality_net::Address;
     use std::sync::atomic::AtomicU64;
 
     #[test]

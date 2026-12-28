@@ -106,19 +106,7 @@ pub(crate) fn detour_metadata(server: &str, port: u16, parent: &Metadata) -> Met
     }
 }
 
-/// Датаграмма: адрес, порт, данные.
-pub type Packet = (Address, u16, Vec<u8>);
-
-/// UDP-сессия выхода: датаграммы к любым назначениям и ответы от них.
-/// Одна сессия — одна UDP-ассоциация приложения.
-pub trait UdpSession: Send + Sync {
-    /// Отправить датаграмму. Переполнение очереди — не ошибка (UDP может
-    /// терять пакеты); ошибка — сессия больше не работает.
-    fn send(&self, dst: Address, port: u16, data: Vec<u8>) -> BoxFuture<'_, Result<()>>;
-    /// Следующий ответ: источник и данные. `Ok(None)` — сессия закрыта
-    /// (ошибка на стороне сервера или долгое молчание).
-    fn recv(&self) -> BoxFuture<'_, Result<Option<Packet>>>;
-}
+pub use reality_net::{Packet, UdpSession};
 
 pub trait Outbound: Send + Sync {
     fn tag(&self) -> &str;

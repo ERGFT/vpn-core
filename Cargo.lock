@@ -2702,7 +2702,10 @@ dependencies = [
 name = "reality-net"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "reality-errors",
  "serde",
+ "tokio",
 ]
 
 [[package]]
