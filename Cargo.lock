@@ -2646,6 +2646,7 @@ dependencies = [
  "rand 0.10.5",
  "rcgen",
  "reality-errors",
+ "reality-net",
  "reality-relay",
  "regex",
  "rustls",
@@ -2695,6 +2696,13 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "reality-net"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

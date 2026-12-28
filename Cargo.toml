@@ -6,6 +6,7 @@ members = [
     "bin/fpcheck",
     "ffi",
     "bench",
+    "crates/net",
     "crates/relay",
     "crates/errors",
 ]
