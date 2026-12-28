@@ -79,6 +79,20 @@ httpupgrade, xhttp), напрямую или никуда. Сам графиче
 
 ## 2. Карта репозитория
 
+<!-- generated:workspace -->
+| Пакет | Локальные зависимости |
+|---|---|
+| [`bench`](../bench/Cargo.toml) | reality-core |
+| [`fpcheck`](../bin/fpcheck/Cargo.toml) | reality-core |
+| [`reality-client`](../bin/client/Cargo.toml) | reality-core |
+| [`reality-core`](../core/Cargo.toml) | reality-errors, reality-net, reality-relay, reality-transport |
+| [`reality-errors`](../crates/errors/Cargo.toml) | — |
+| [`reality-ffi`](../ffi/Cargo.toml) | reality-core |
+| [`reality-net`](../crates/net/Cargo.toml) | reality-errors |
+| [`reality-relay`](../crates/relay/Cargo.toml) | reality-errors |
+| [`reality-transport`](../crates/transport/Cargo.toml) | reality-errors |
+<!-- /generated:workspace -->
+
 Рабочее пространство Cargo:
 
 | Каталог | Крейт | Что это |

@@ -8,6 +8,7 @@ import sys
 import tomllib
 
 from doc_inventory import ROOT
+import doc_graph
 
 
 def read(name):
@@ -66,8 +67,15 @@ def references(en):
 
 
 def outputs():
+    data, lines, summary = doc_graph.graphs()
+    page = "docs/project-map.html"
+    yield page, doc_graph.html(read(page), data)
     for en, suffix in enumerate(["", ".en"]):
-        for topic, key, value in references(en):
+        header = "| Package | Local dependencies |" if en else "| Пакет | Локальные зависимости |"
+        sections = [*references(en),
+                    ("ARCHITECTURE", "workspace", "\n".join([header, "|---|---|", *summary])),
+                    ("PROJECT_MAP", "map", doc_graph.markdown(data, lines, en))]
+        for topic, key, value in sections:
             name = f"docs/{topic}{suffix}.md"
             yield name, region(read(name), key, value)
 

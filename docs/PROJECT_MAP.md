@@ -51,19 +51,29 @@ flowchart LR
 
 Стрелка идёт от потребителя к локальной зависимости. Внешние пакеты опущены.
 
+<!-- generated:map -->
 ```mermaid
 flowchart TD
-    cli["reality-client"] --> core["reality-core"]
-    ffi["reality-ffi"] --> core
-    probe["fpcheck"] --> core
-    bench["bench"] --> core
-    core --> net["reality-net"]
-    core --> relay["reality-relay"]
-    core --> transport["reality-transport"]
-    core --> errors["reality-errors"]
-    net --> errors
-    relay --> errors
-    transport --> errors
+    pkg0["bench"]
+    pkg0 --> pkg3
+    pkg1["fpcheck"]
+    pkg1 --> pkg3
+    pkg2["reality-client"]
+    pkg2 --> pkg3
+    pkg3["reality-core"]
+    pkg3 --> pkg4
+    pkg3 --> pkg6
+    pkg3 --> pkg7
+    pkg3 --> pkg8
+    pkg4["reality-errors"]
+    pkg5["reality-ffi"]
+    pkg5 --> pkg3
+    pkg6["reality-net"]
+    pkg6 --> pkg4
+    pkg7["reality-relay"]
+    pkg7 --> pkg4
+    pkg8["reality-transport"]
+    pkg8 --> pkg4
 ```
 
 ## Запуск и управление
@@ -125,5 +135,6 @@ flowchart TD
 | Нагрузка | Измерения и фаззинг | [`bench`](../bench) · [`fuzz`](../fuzz) · [`.github/workflows/fuzz.yml`](../.github/workflows/fuzz.yml) |
 | SDK и выпуск | Упаковка, проверка C ABI и публикация | [`scripts/package_ffi_sdk.py`](../scripts/package_ffi_sdk.py) · [`scripts/check_ffi_abi.py`](../scripts/check_ffi_abi.py) · [`scripts/test_ffi_sdk_consumer.py`](../scripts/test_ffi_sdk_consumer.py) · [`.github/workflows/release.yml`](../.github/workflows/release.yml) |
 | Зависимости | Рабочее пространство и локальные патчи | [`Cargo.toml`](../Cargo.toml) · [`Cargo.lock`](../Cargo.lock) · [`vendor/smoltcp-window-patch`](../vendor/smoltcp-window-patch) |
+<!-- /generated:map -->
 
 [Архитектура](ARCHITECTURE.md) · [Репозиторий](REPOSITORY.md) · [Документация](README.md)

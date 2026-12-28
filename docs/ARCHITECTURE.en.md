@@ -81,6 +81,20 @@ Rules that run through the whole code base:
 
 ## 2. Repository map
 
+<!-- generated:workspace -->
+| Package | Local dependencies |
+|---|---|
+| [`bench`](../bench/Cargo.toml) | reality-core |
+| [`fpcheck`](../bin/fpcheck/Cargo.toml) | reality-core |
+| [`reality-client`](../bin/client/Cargo.toml) | reality-core |
+| [`reality-core`](../core/Cargo.toml) | reality-errors, reality-net, reality-relay, reality-transport |
+| [`reality-errors`](../crates/errors/Cargo.toml) | — |
+| [`reality-ffi`](../ffi/Cargo.toml) | reality-core |
+| [`reality-net`](../crates/net/Cargo.toml) | reality-errors |
+| [`reality-relay`](../crates/relay/Cargo.toml) | reality-errors |
+| [`reality-transport`](../crates/transport/Cargo.toml) | reality-errors |
+<!-- /generated:workspace -->
+
 The Cargo workspace:
 
 | Directory | Crate | What it is |

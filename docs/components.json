@@ -1,0 +1,664 @@
+{
+  "rows": [
+    [
+      "Запуск и управление",
+      "Entry points and control"
+    ],
+    [
+      "Приём трафика",
+      "Ingress"
+    ],
+    [
+      "Решения и состояние",
+      "Routing and state"
+    ],
+    [
+      "Выходы и протоколы",
+      "Outbounds and protocols"
+    ],
+    [
+      "Сетевой слой",
+      "Networking"
+    ],
+    [
+      "Разработка и доставка",
+      "Engineering and delivery"
+    ]
+  ],
+  "nodes": [
+    {
+      "id": "cli",
+      "row": 0,
+      "label": [
+        "CLI",
+        "CLI"
+      ],
+      "paths": [
+        "bin/client/src/main.rs"
+      ],
+      "to": [
+        "app",
+        "config"
+      ],
+      "desc": [
+        "Запуск клиента и службы",
+        "Client and service startup"
+      ]
+    },
+    {
+      "id": "ffi",
+      "row": 0,
+      "label": [
+        "SDK · C ABI",
+        "SDK · C ABI"
+      ],
+      "paths": [
+        "ffi/src/lib.rs",
+        "ffi/include/reality.h"
+      ],
+      "to": [
+        "app",
+        "api",
+        "host"
+      ],
+      "desc": [
+        "Жизненный цикл встраиваемого ядра и вызовы хоста",
+        "Embedded lifecycle and host callbacks"
+      ]
+    },
+    {
+      "id": "config",
+      "row": 0,
+      "label": [
+        "Конфигурация",
+        "Config"
+      ],
+      "paths": [
+        "core/src/app/config/mod.rs",
+        "core/src/app/config/link.rs"
+      ],
+      "to": [
+        "app"
+      ],
+      "desc": [
+        "Разбор файлов и ссылок",
+        "Parse configuration files and links"
+      ]
+    },
+    {
+      "id": "subs",
+      "row": 0,
+      "label": [
+        "Подписки",
+        "Subscriptions"
+      ],
+      "paths": [
+        "core/src/app/subscription.rs",
+        "core/src/app/subscription/formats.rs",
+        "core/src/app/subscription/schedule.rs"
+      ],
+      "to": [
+        "groups"
+      ],
+      "desc": [
+        "Импорт, кеш и расписание обновлений",
+        "Import, cache and schedule updates"
+      ]
+    },
+    {
+      "id": "api",
+      "row": 0,
+      "label": [
+        "Управление",
+        "Control"
+      ],
+      "paths": [
+        "core/src/app/api.rs",
+        "core/src/app/clash.rs"
+      ],
+      "to": [
+        "app",
+        "stats",
+        "groups"
+      ],
+      "desc": [
+        "Локальный API и совместимые операции Clash",
+        "Local API and supported Clash operations"
+      ]
+    },
+    {
+      "id": "app",
+      "row": 1,
+      "label": [
+        "App · Controller",
+        "App · Controller"
+      ],
+      "paths": [
+        "core/src/app/mod.rs",
+        "core/src/app/composition.rs",
+        "core/src/app/outbound_factory.rs"
+      ],
+      "to": [
+        "proxy",
+        "tun",
+        "dns",
+        "router",
+        "groups",
+        "out"
+      ],
+      "desc": [
+        "Сборка, запуск, замена конфигурации и остановка",
+        "Build, start, reload and stop"
+      ]
+    },
+    {
+      "id": "proxy",
+      "row": 1,
+      "label": [
+        "SOCKS5 · HTTP",
+        "SOCKS5 · HTTP"
+      ],
+      "paths": [
+        "core/src/app/proxy_in.rs",
+        "core/src/app/http_in.rs",
+        "core/src/socks5"
+      ],
+      "to": [
+        "router",
+        "sniff"
+      ],
+      "desc": [
+        "Приём соединений и обработка смешанного входа",
+        "Accept clients and handle mixed mode"
+      ]
+    },
+    {
+      "id": "tun",
+      "row": 1,
+      "label": [
+        "TUN",
+        "TUN"
+      ],
+      "paths": [
+        "core/src/app/tun/mod.rs",
+        "core/src/app/tun/udp.rs"
+      ],
+      "to": [
+        "router",
+        "dns",
+        "host",
+        "sniff"
+      ],
+      "desc": [
+        "TCP и UDP из виртуального интерфейса",
+        "TCP and UDP from the virtual interface"
+      ]
+    },
+    {
+      "id": "host",
+      "row": 1,
+      "label": [
+        "ОС и хост",
+        "OS and host"
+      ],
+      "paths": [
+        "core/src/app/tun/host.rs",
+        "core/src/connection_owner.rs",
+        "core/src/net_protect.rs",
+        "core/src/app/tun/route/linux.rs",
+        "core/src/app/tun/route/windows.rs",
+        "core/src/app/tun/wfp.rs"
+      ],
+      "to": [
+        "tun"
+      ],
+      "desc": [
+        "Дескриптор, UID, защита сокета и маршруты",
+        "Descriptor, UID, socket protection and routes"
+      ]
+    },
+    {
+      "id": "sniff",
+      "row": 1,
+      "label": [
+        "Анализ трафика",
+        "Sniffing"
+      ],
+      "paths": [
+        "core/src/app/sniff.rs",
+        "core/src/app/sniff_quic.rs"
+      ],
+      "to": [
+        "router"
+      ],
+      "desc": [
+        "Имя назначения из первых пакетов",
+        "Destination name from initial packets"
+      ]
+    },
+    {
+      "id": "router",
+      "row": 2,
+      "label": [
+        "Маршрутизация",
+        "Router"
+      ],
+      "paths": [
+        "core/src/app/router.rs",
+        "core/src/app/rules.rs"
+      ],
+      "to": [
+        "matches",
+        "dns",
+        "groups",
+        "out",
+        "stats"
+      ],
+      "desc": [
+        "Первое совпадение или выход по умолчанию",
+        "First matching rule or default outbound"
+      ]
+    },
+    {
+      "id": "matches",
+      "row": 2,
+      "label": [
+        "Условия правил",
+        "Matchers"
+      ],
+      "paths": [
+        "core/src/app/matchers.rs",
+        "core/src/app/geo.rs",
+        "core/src/app/ruleset.rs"
+      ],
+      "to": [
+        "router"
+      ],
+      "desc": [
+        "Домены, IP, геоданные и наборы правил",
+        "Domains, IPs, geo data and rule sets"
+      ]
+    },
+    {
+      "id": "dns",
+      "row": 2,
+      "label": [
+        "DNS · FakeIP",
+        "DNS · FakeIP"
+      ],
+      "paths": [
+        "core/src/app/dns_in.rs",
+        "core/src/app/dns/mod.rs",
+        "core/src/app/dns/policy.rs",
+        "core/src/app/dns/cache.rs",
+        "core/src/app/dns/fakeip.rs",
+        "core/src/app/dns/upstream.rs"
+      ],
+      "to": [
+        "out",
+        "matches"
+      ],
+      "desc": [
+        "Выбор сервера, кеш ответа, bootstrap и detour",
+        "Server selection, response cache, bootstrap and detour"
+      ]
+    },
+    {
+      "id": "groups",
+      "row": 2,
+      "label": [
+        "Группы",
+        "Groups"
+      ],
+      "paths": [
+        "core/src/app/group.rs",
+        "core/src/app/http_client.rs"
+      ],
+      "to": [
+        "out",
+        "stats"
+      ],
+      "desc": [
+        "Выбор участника и измерение задержки",
+        "Select a member and measure latency"
+      ]
+    },
+    {
+      "id": "stats",
+      "row": 2,
+      "label": [
+        "Учёт и события",
+        "Tracker and events"
+      ],
+      "paths": [
+        "core/src/app/stats.rs",
+        "core/src/app/stats/view.rs",
+        "core/src/app/events.rs"
+      ],
+      "to": [
+        "api"
+      ],
+      "desc": [
+        "Счётчики, снимки и уведомления",
+        "Counters, snapshots and notifications"
+      ]
+    },
+    {
+      "id": "out",
+      "row": 3,
+      "label": [
+        "Выходы",
+        "Outbounds"
+      ],
+      "paths": [
+        "core/src/app/outbound.rs",
+        "core/src/app/outbound",
+        "core/src/app/socks_out.rs",
+        "core/src/app/http_connect_out.rs"
+      ],
+      "to": [
+        "vless",
+        "trojan",
+        "ss",
+        "hy",
+        "net"
+      ],
+      "desc": [
+        "Прямой выход, блокировка, DNS и прокси",
+        "Direct, block, DNS and proxy outbounds"
+      ]
+    },
+    {
+      "id": "vless",
+      "row": 3,
+      "label": [
+        "VLESS · Vision",
+        "VLESS · Vision"
+      ],
+      "paths": [
+        "core/src/app/vless_out.rs",
+        "core/src/vless/dial.rs",
+        "core/src/vless/protocol.rs",
+        "core/src/vless/vision.rs",
+        "core/src/vless/mux.rs",
+        "core/src/vless/xudp.rs"
+      ],
+      "to": [
+        "channel"
+      ],
+      "desc": [
+        "Команда, Vision, мультиплексирование и XUDP",
+        "Commands, Vision, multiplexing and XUDP"
+      ]
+    },
+    {
+      "id": "trojan",
+      "row": 3,
+      "label": [
+        "Trojan",
+        "Trojan"
+      ],
+      "paths": [
+        "core/src/app/trojan_out.rs",
+        "core/src/trojan.rs"
+      ],
+      "to": [
+        "channel"
+      ],
+      "desc": [
+        "Протокол поверх общего канала",
+        "Protocol over a shared channel"
+      ]
+    },
+    {
+      "id": "ss",
+      "row": 3,
+      "label": [
+        "Shadowsocks",
+        "Shadowsocks"
+      ],
+      "paths": [
+        "core/src/app/shadowsocks_out.rs",
+        "core/src/shadowsocks_protocol.rs"
+      ],
+      "to": [
+        "host"
+      ],
+      "desc": [
+        "Классический AEAD и SIP022",
+        "Classic AEAD and SIP022"
+      ]
+    },
+    {
+      "id": "hy",
+      "row": 3,
+      "label": [
+        "Hysteria 2",
+        "Hysteria 2"
+      ],
+      "paths": [
+        "core/src/app/hysteria2_out.rs",
+        "core/src/hysteria2_transport.rs",
+        "core/src/hysteria2_socket.rs",
+        "core/src/hysteria2_udp.rs"
+      ],
+      "to": [
+        "quic"
+      ],
+      "desc": [
+        "Общий сеанс QUIC и передача UDP",
+        "Shared QUIC session and UDP relay"
+      ]
+    },
+    {
+      "id": "channel",
+      "row": 4,
+      "label": [
+        "Каналы",
+        "Channels"
+      ],
+      "paths": [
+        "core/src/transport/mod.rs",
+        "core/src/transport/config.rs",
+        "core/src/transport/ws.rs",
+        "core/src/transport/grpc.rs",
+        "core/src/transport/httpupgrade.rs",
+        "core/src/transport/xhttp.rs",
+        "core/src/transport/xhttp_settings.rs"
+      ],
+      "to": [
+        "tls",
+        "quic",
+        "primitives"
+      ],
+      "desc": [
+        "TCP, WebSocket, gRPC, HTTPUpgrade и XHTTP",
+        "TCP, WebSocket, gRPC, HTTPUpgrade and XHTTP"
+      ]
+    },
+    {
+      "id": "tls",
+      "row": 4,
+      "label": [
+        "TLS · REALITY",
+        "TLS · REALITY"
+      ],
+      "paths": [
+        "core/src/transport/tcp_tls.rs",
+        "core/src/reality",
+        "core/src/fingerprint",
+        "vendor/rustls-reality-patch"
+      ],
+      "to": [
+        "host",
+        "primitives"
+      ],
+      "desc": [
+        "Подключение, профиль клиента и проверка сервера",
+        "Dialing, client profile and server verification"
+      ]
+    },
+    {
+      "id": "quic",
+      "row": 4,
+      "label": [
+        "QUIC",
+        "QUIC"
+      ],
+      "paths": [
+        "core/src/transport/quic.rs"
+      ],
+      "to": [
+        "host",
+        "net"
+      ],
+      "desc": [
+        "Адаптеры UDP для HTTP/3, DoQ и Hysteria 2",
+        "UDP adapters for HTTP/3, DoQ and Hysteria 2"
+      ]
+    },
+    {
+      "id": "primitives",
+      "row": 4,
+      "label": [
+        "reality-transport",
+        "reality-transport"
+      ],
+      "paths": [
+        "crates/transport/src/h2pool.rs",
+        "crates/transport/src/raw.rs",
+        "crates/transport/src/fragment.rs"
+      ],
+      "to": [
+        "net"
+      ],
+      "desc": [
+        "Пулы, границы записей и фрагментация",
+        "Pools, record boundaries and fragmentation"
+      ]
+    },
+    {
+      "id": "net",
+      "row": 4,
+      "label": [
+        "Общие крейты",
+        "Shared crates"
+      ],
+      "paths": [
+        "crates/net/src/lib.rs",
+        "crates/errors/src/lib.rs",
+        "crates/relay/src/lib.rs"
+      ],
+      "to": [],
+      "desc": [
+        "Сетевые контракты, ошибки и передача данных",
+        "Network contracts, errors and relay"
+      ]
+    },
+    {
+      "id": "checks",
+      "row": 5,
+      "label": [
+        "Проверки",
+        "Checks"
+      ],
+      "paths": [
+        "core/tests",
+        "scripts/interop_xray.sh",
+        "scripts/interop_hysteria2.sh",
+        ".github/workflows/ci.yml"
+      ],
+      "to": [
+        "app"
+      ],
+      "desc": [
+        "Интеграция и совместимость",
+        "Integration and interoperability"
+      ]
+    },
+    {
+      "id": "research",
+      "row": 5,
+      "label": [
+        "Исследования",
+        "Experimental"
+      ],
+      "paths": [
+        "core/src/vmess.rs",
+        "core/src/vmess",
+        "bin/fpcheck"
+      ],
+      "to": [
+        "checks"
+      ],
+      "desc": [
+        "VMess вне рабочих выходов и анализ ClientHello",
+        "VMess outside runtime routing and ClientHello analysis"
+      ]
+    },
+    {
+      "id": "bench",
+      "row": 5,
+      "label": [
+        "Нагрузка",
+        "Benchmarks"
+      ],
+      "paths": [
+        "bench",
+        "fuzz",
+        ".github/workflows/fuzz.yml"
+      ],
+      "to": [
+        "checks"
+      ],
+      "desc": [
+        "Измерения и фаззинг",
+        "Measurements and fuzzing"
+      ]
+    },
+    {
+      "id": "release",
+      "row": 5,
+      "label": [
+        "SDK и выпуск",
+        "SDK and release"
+      ],
+      "paths": [
+        "scripts/package_ffi_sdk.py",
+        "scripts/check_ffi_abi.py",
+        "scripts/test_ffi_sdk_consumer.py",
+        ".github/workflows/release.yml"
+      ],
+      "to": [
+        "ffi",
+        "cli",
+        "checks"
+      ],
+      "desc": [
+        "Упаковка, проверка C ABI и публикация",
+        "Package, check C ABI and publish"
+      ]
+    },
+    {
+      "id": "deps",
+      "row": 5,
+      "label": [
+        "Зависимости",
+        "Dependencies"
+      ],
+      "paths": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "vendor/smoltcp-window-patch"
+      ],
+      "to": [
+        "tun",
+        "tls"
+      ],
+      "desc": [
+        "Рабочее пространство и локальные патчи",
+        "Workspace and local patches"
+      ]
+    }
+  ]
+}
