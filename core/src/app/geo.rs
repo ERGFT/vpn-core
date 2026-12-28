@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
 
-use super::access::IpNet;
+use super::matchers::IpNet;
 use crate::error::{Error, Result};
 
 /// Одна запись geosite.
