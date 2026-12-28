@@ -84,6 +84,9 @@ The Cargo workspace:
 | Directory | Crate | What it is |
 |---|---|---|
 | `core/` | `reality-core` (library) | the whole core: protocols, transports, REALITY, the application |
+| `crates/errors/` | `reality-errors` | shared error types |
+| `crates/net/` | `reality-net` | network types and I/O contracts |
+| `crates/relay/` | `reality-relay` | bidirectional stream relay |
 | `crates/transport/` | `reality-transport` | shared connection pool, TCP record boundaries and fragmentation |
 | `bin/client/` | `reality-client` | the program: command-line flags, startup, Windows service and system proxy |
 | `bin/fpcheck/` | `fpcheck` | captures the JA3/JA4 of the ClientHello the client actually sends |
@@ -97,6 +100,9 @@ Inside `core/src/`:
 | Module | What it does |
 |---|---|
 | `app/` | the application: inbounds → router → outbounds (including SOCKS5 and HTTP CONNECT), config, DNS, TUN, groups, subscriptions, API |
+| `app/matchers.rs`, `app/dns/policy.rs` | domain and IP sets, geo data and ordered DNS policy |
+| `app/tun/host.rs`, `app/tun/route/` | host descriptors, UID lookup and OS route adapters |
+| `app/stats/view.rs`, `app/subscription/schedule.rs` | connection snapshots and refresh timers |
 | `app/shadowsocks_out.rs`, `shadowsocks_protocol.rs` | classic Shadowsocks AEAD: TCP/UDP relay, strict method validation and SIP002 URI normalization; codec and cryptography come from the official `shadowsocks-rust` crate |
 | `connection_owner.rs` | trusted connection-owner metadata supplied by the host app |
 | `vless/` | `vless://` links (`uri.rs`), VLESS headers (`protocol.rs`), Vision, UDP, XUDP, Mux.Cool |
@@ -302,19 +308,14 @@ SIGHUP, `PUT /config` (a new config as text), or directly
    - permissions are copied from the previous file.
 
 1. Save the old DNS module's fake-IP table.
-2. Run `build_core` and `build_inbounds` on the new config. Any error is
-   returned and **nothing changes**.
-3. Swap the router in `RouterHandle`. New connections use the new rules and
-   outbounds. Open connections hold `Arc`s to the old outbounds and run to
-   completion.
-4. Stop the old background tasks and start new ones (groups,
-   subscriptions).
-5. Inbounds:
-   - those whose settings did not change (compared by a key string) keep
-     running;
-   - changed and removed ones are stopped;
-   - new ones are opened, with up to 20 attempts 50 ms apart because the
-     port may not be free yet.
+2. `prepare_reload` builds the router and inbounds, reuses sockets at unchanged
+   addresses and binds new TCP and DNS UDP sockets. A bind error leaves the old
+   configuration running.
+3. `publish_reload` replaces the router for new connections. Existing TCP
+   connections retain the old outbounds.
+4. The retired configuration releases its group checks, subscription updates
+   and FakeIP persistence task.
+5. Unchanged listeners keep running. Changed listeners use the prepared sockets.
 6. The TUN inbound and the API are not changed on the fly; notes about
    that are returned.
 7. The `Tracker` (accounting, event bus) survives the reload, and a
