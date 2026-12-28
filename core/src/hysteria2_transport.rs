@@ -19,6 +19,7 @@ use tokio::{
 use crate::error::{Error, Result};
 use crate::hysteria2::{Hysteria2Config, Obfuscation};
 use crate::hysteria2_obfs::SALAMANDER_OVERHEAD;
+use crate::hysteria2_socket;
 use crate::hysteria2_udp::UdpDatagramMux;
 use crate::transport::{quic, tcp_tls};
 use reality_net::Address;
@@ -158,10 +159,10 @@ pub(crate) async fn connect(
     roots: Option<rustls::RootCertStore>,
 ) -> Result<Hysteria2Connection> {
     validate_supported_options(config)?;
-    let port = quic::random_hysteria2_port(&config.ports)?;
+    let port = hysteria2_socket::random_hysteria2_port(&config.ports)?;
     let addrs = tcp_tls::resolve_server(&config.server, port).await?;
     let tls_name = config.sni.as_deref().unwrap_or(&config.server);
-    let client_config = quic::hysteria2_client_config(roots, vec![b"h3".to_vec()])?;
+    let client_config = hysteria2_socket::hysteria2_client_config(roots, vec![b"h3".to_vec()])?;
     let mut last_error = None;
 
     for addr in addrs {
@@ -169,8 +170,12 @@ pub(crate) async fn connect(
             Some(Obfuscation::Salamander { password }) => Some(password.as_bytes()),
             _ => None,
         };
-        let (endpoint, hop_state) =
-            quic::hysteria2_endpoint(addr.is_ipv6(), config.ports.clone(), port, salamander_key)?;
+        let (endpoint, hop_state) = hysteria2_socket::hysteria2_endpoint(
+            addr.is_ipv6(),
+            config.ports.clone(),
+            port,
+            salamander_key,
+        )?;
         let connecting = endpoint
             .connect_with(client_config.clone(), addr, tls_name)
             .map_err(|error| quic::connect_error("Hysteria 2", error))?;
