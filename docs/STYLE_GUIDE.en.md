@@ -239,3 +239,5 @@ Record implementation defects separately. This standard does not authorize chang
 After moving a module, check both language versions of the [map](PROJECT_MAP.en.md) and the paths in `project-map.html`. Distinguish Cargo dependencies, traffic paths and control operations. Tie historical reports to their original commits.
 
 Run `python scripts/doc_parity.py` to compare heading levels, code fences, table row counts, CLI flags, C ABI names and JSON values. Review meaning and limitations separately. After moving files, edit `components.json` and run `python scripts/doc_sync.py --write` from the repository root.
+
+Section 23 of `ARCHITECTURE.en.md` binds Rust constants to the templates and units in `docs/limits.json`. The proxy list comes from `build_proxy`. Review the surrounding prose when these facts change.
