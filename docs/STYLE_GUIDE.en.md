@@ -237,3 +237,5 @@ Record implementation defects separately. This standard does not authorize chang
 ## Project diagrams
 
 After moving a module, check both language versions of the [map](PROJECT_MAP.en.md) and the paths in `project-map.html`. Distinguish Cargo dependencies, traffic paths and control operations. Tie historical reports to their original commits.
+
+Run `python scripts/doc_parity.py` to compare heading levels, code fences, table row counts, CLI flags, C ABI names and JSON values. Review meaning and limitations separately. After moving files, edit `components.json` and run `python scripts/doc_sync.py --write` from the repository root.
