@@ -45,6 +45,7 @@ scripts/ci.sh           # все дополнительные проверки, 
   ссылки, подписки, Mux, XUDP) — с целью фаззинга в `fuzz/`
   (`cargo +nightly fuzz run -O <цель>`; CI гоняет их каждую ночь,
   `.github/workflows/fuzz.yml`).
+- Запустите `python scripts/docs.py --write`, затем добавьте исправления в PR. Без `--write` команда только проверяет. Если устарели генерируемые блоки, проверка Documentation приложит патч.
 - Перед правками запустите `python scripts/doc_impact.py --base origin/main` для закоммиченных изменений или передайте пути к исходникам. Правила `docs/doc-map.json` связывают пути с номерами разделов архитектуры и парами руководств. Список подсказывает, что перечитать. Сохраняйте исторические отчёты без изменений.
 - При переносе файлов обновите пути в `docs/components.json` и выполните `python scripts/doc_sync.py --write` (Python 3.11+ и Cargo). Список руководств и исторических записей выдаёт `python scripts/doc_inventory.py`.
 - Меняется то, что видит пользователь, — обновите `README.md` и
@@ -151,6 +152,7 @@ same script: the Linux and Windows jobs cover different parts of the project.
   `*.en.md` file in the same pull request (and vice versa), and before
   sending check that both versions have the same sections, commands,
   statuses and links.
+- Run `python scripts/docs.py --write` and include the changes in the PR. Omit `--write` for verification only. The Documentation job attaches a patch for stale generated regions.
 - Run `python scripts/doc_impact.py --base origin/main` for committed changes or pass source paths. Rules in `docs/doc-map.json` map paths to architecture sections and guide pairs. Review the suggested scope and preserve historical reports.
 - Maintain paths in `docs/components.json` and run `python scripts/doc_sync.py --write` (Python 3.11+ and Cargo).
 - Run `python scripts/doc_inventory.py` to distinguish current guides from historical reports.
