@@ -173,7 +173,7 @@ impl TransportConfig {
         if self.network == NetworkType::Xhttp {
             // Parse XHTTP settings before dialing, even for protocols that
             // reuse this transport without using the VLESS adapter.
-            crate::transport::xhttp::XhttpSettings::from_config(self)?;
+            crate::transport::xhttp_settings::XhttpSettings::from_config(self)?;
         }
         Ok(())
     }
