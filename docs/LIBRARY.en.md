@@ -10,10 +10,7 @@ binaries are not interchangeable across operating systems or architectures. Each
 `include/reality.h`, libraries in `lib/`, a C example, and local copies of
 this guide and the API documentation.
 
-The published `v0.1.0` archive predates the manifest, CMake, and pkg-config
-metadata and does not contain them. The sections below describe the packaging
-produced by the current release workflow on `main`; it will be available in a
-subsequent release and is not retroactively added to `v0.1.0`.
+SDK builds for `v0.2.0` include a manifest, CMake files and, where supported, pkg-config metadata. The `v0.1.0` archives lack those files. Use the header and library from the same archive.
 
 The versioned release workflow builds SDKs for Linux x86_64, Windows x86_64,
 macOS arm64, Android arm64-v8a, and iOS arm64. Each ZIP has a separate
@@ -219,7 +216,7 @@ rc_stop(core);
   connections. On error the previous config keeps working. The response is
   `{"notes": […]}`: what takes effect only after a restart.
 - **`rc_network_changed(core)`** — report a network change detected by the
-  embedding host. The core clears its DNS and server-address caches, cancels
+  embedding host. New requests use fresh DNS sessions and shared HTTP/2 and HTTP/3 pools. The core clears its DNS and server-address caches, cancels
   tracked TCP/UDP sessions, notifies active outbounds, and keeps its inbounds
   and current config running. Hysteria 2 closes its shared QUIC session; the
   next request establishes a fresh authenticated session. New connections

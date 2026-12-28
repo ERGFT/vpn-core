@@ -46,7 +46,7 @@ salts/chunks, and UDP session/packet IDs with sliding-window replay protection.
 The core does not duplicate cryptography or protocol codecs; it uses this
 crate's client TCP/UDP paths.
 
-The implementation is in a separate branch based on the classic outbound for
+PR #206 added support for
 `2022-blake3-aes-128-gcm` and `2022-blake3-aes-256-gcm`. The official
 `shadowsocks-rust` AEAD-2022 feature is enabled; separate method validation,
 PSK validation through `ServerConfig`, and URI/factory/import unit tests have

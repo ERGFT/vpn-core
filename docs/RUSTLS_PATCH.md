@@ -13,6 +13,8 @@ ClientHello, ведётся обмен ключами TLS 1.3 и разбира�
 `scripts/rustls_patch.sh`, полный `scripts/ci.sh` проверяет, что файл не
 устарел. На момент записи — 13 файлов, около +800/−90 строк.
 
+Модульное разделение сохраняет путь к патчу в корневом `Cargo.toml`. Общие адаптеры TCP находятся в [raw.rs](../crates/transport/src/raw.rs), а выбор TLS и REALITY остаётся в [tcp_tls.rs](../core/src/transport/tcp_tls.rs).
+
 ## Что изменено
 
 | Файл | Что и зачем |

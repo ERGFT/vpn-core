@@ -3,6 +3,8 @@
 English translation: [PLAN.en.md](PLAN.en.md). Historical status notes are
 not a substitute for the current implementation, tests, or release artifacts.
 
+[Текущая карта модулей](docs/PROJECT_MAP.md) и [итоги переноса](docs/MIGRATION_REVIEW.md). Пути в исторических записях относятся к соответствующему этапу.
+
 ## 2026-10-17: UID и сайты в одном TUN (экспериментально)
 
 - Вместо подмены package_name доверяем только UID от приложения через callback

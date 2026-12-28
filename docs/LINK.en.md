@@ -2,6 +2,8 @@
 
 [Русский](LINK.md) | **English**
 
+`TransportConfig` parses shared connection settings. XHTTP also validates `extra`, the mode and `downloadSettings`. Parsing a link does not establish server reachability. See the [connection path](PROJECT_MAP.en.md).
+
 Which parameters of a `vless://…` link the client understands. The link is usually issued by the server panel (3x-ui, Marzban, Remnawave); you don't need to edit it by hand.
 
 | Parameter | Value |

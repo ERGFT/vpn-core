@@ -62,7 +62,13 @@ In Xray: `"dns": {"servers": ["https://1.1.1.1/dns-query",
 - A DNS inbound open to the network requires `allow_ip`: otherwise it is an
   "open resolver" used for DDoS attacks.
 
+## Answer isolation
+
+The key combines the exact server tag, domain name and record type. The names `Example.org` and `example.org` are equivalent. The server tags `Office` and `office` are distinct. A bootstrap answer cannot replace the answer from a different application resolver.
+
 ## Network changes
+
+New requests open fresh UDP, DoT, DoH and DoQ sessions. A pending request cannot return its connection to the new pool.
 
 When the host application reports a network change through
 `rc_network_changed`, the core clears its upstream DNS answer cache. A query

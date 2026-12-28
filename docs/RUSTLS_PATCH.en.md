@@ -15,6 +15,8 @@ The full extent of the changes is in `vendor/rustls-reality-patch.diff`
 `scripts/ci.sh` checks the file is up to date. At the time of writing:
 13 files, about +800/−90 lines.
 
+The workspace still selects the patch in its root `Cargo.toml`. Shared TCP adapters live in [raw.rs](../crates/transport/src/raw.rs). [tcp_tls.rs](../core/src/transport/tcp_tls.rs) selects TLS or REALITY.
+
 ## What changed
 
 | File | What and why |

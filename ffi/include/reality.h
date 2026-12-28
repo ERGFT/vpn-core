@@ -188,13 +188,13 @@ void rc_stop(RcCore *core);
 
 /* Сообщить ядру, что host зафиксировал смену сети (Wi-Fi/cellular, default
  * route или VPN underlay). Ядро не отслеживает ОС самостоятельно: этот вызов
- * очищает DNS/server-address cache и отменяет текущие tracked-соединения,
- * сохраняя настройки и входы. 0 — сигнал обработан, -1 — NULL handle или
+ * очищает кеши адресов и DNS, обновляет пулы HTTP/2 и HTTP/3, отменяет
+ * отслеживаемые соединения, сохраняя настройки и входы. 0 — сигнал обработан, -1 — NULL handle или
  * внутренняя ошибка. Сериализовать с операциями на RcCore. */
 /* Notify the core that the host detected a network change (Wi-Fi/cellular,
  * default route, or VPN underlay). The core does not monitor the OS itself.
- * This clears DNS/server-address caches and cancels tracked connections while
- * preserving configuration and inbounds. 0 means handled; -1 means a NULL
+ * This clears DNS and server-address caches, retires HTTP/2 and HTTP/3 pools
+ * and cancels tracked connections while preserving configuration and inbounds. 0 means handled; -1 means a NULL
  * handle or internal error. Serialize with other RcCore operations. */
 int rc_network_changed(RcCore *core);
 

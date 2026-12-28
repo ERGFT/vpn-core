@@ -10,6 +10,8 @@ user: the internal review by three Codex agents is accepted for the first
 release gate. This does not mean an external audit occurred; see the
 [REALITY review notes](docs/stage5-crypto-review-and-interop.en.md).
 
+[Current module map](docs/PROJECT_MAP.en.md) and [migration review](docs/MIGRATION_REVIEW.en.md). Paths in historical entries refer to their respective stages.
+
 ## 2026-10-17: UID and site rules in one TUN (experimental)
 
 - Instead of trusting a substituted `package_name`, the core trusts only the

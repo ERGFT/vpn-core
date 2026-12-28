@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # VMess implementation plan
 
+The [project map](PROJECT_MAP.en.md) follows the outbound factory. Link parsing and protocol checks do not register VMess as a routable outbound.
+
 ## Status
 
 The VMess stage has started, but outbound connections are not implemented yet. `core::vmess` parses modern `vmess://` share links: base64 JSON, UUID, `aid=0`, modern authenticated encryption with associated data (AEAD) choices, and shared transport parameters. Non-zero `alterId` and non-AEAD ciphers are rejected explicitly. `core::vmess::aead` now contains the nested-HMAC KDF, derived command key, AuthID creation, and two-layer AES-128-GCM header sealing. `core::vmess::header` encodes/decodes the plaintext request header, addresses, padding, and FNV-1a checksum; CI passed for these modules, but independent Xray/V2Ray wire vectors have not yet been added.
