@@ -357,7 +357,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "fpcheck"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2601,7 +2601,7 @@ dependencies = [
 
 [[package]]
 name = "reality-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2617,7 +2617,7 @@ dependencies = [
 
 [[package]]
 name = "reality-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -2677,7 +2677,7 @@ dependencies = [
 
 [[package]]
 name = "reality-errors"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rustls",
  "rustls-pki-types",
@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "reality-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "reality-core",
  "rustls",
@@ -2701,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "reality-net"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "reality-errors",
@@ -2711,7 +2711,7 @@ dependencies = [
 
 [[package]]
 name = "reality-relay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "reality-errors",
  "tokio",
@@ -2720,7 +2720,7 @@ dependencies = [
 
 [[package]]
 name = "reality-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "futures-util",

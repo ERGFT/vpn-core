@@ -8,13 +8,24 @@
 
 ## [Не выпущено]
 
+## [0.2.0] - 2026-12-28
+
+### Модульная архитектура и сеть
+- Выделены общие крейты ошибок, сетевых типов, передачи данных и транспорта.
+  Инициализация VLESS и Vision отделена от открытия каналов.
+- При смене сети ядро обновляет соединения DNS и общие пулы HTTP/2 и HTTP/3.
+  Таблица FakeIP сохраняется.
+- При перезагрузке ядро резервирует новые порты до применения правил.
+  Если порт занят, прежняя конфигурация продолжает работать.
+- Остановка и замена конфигурации отменяют фоновые задачи соответствующего поколения.
+  Управление системными маршрутами Linux и Windows разделено.
+
 ### Shadowsocks
 - Добавлен классический Shadowsocks AEAD outbound для TCP и нативного UDP;
   поддерживаются `aes-128-gcm`, `aes-256-gcm` и
   `chacha20-ietf-poly1305`. Импортируются ссылки SIP002 и записи sing-box,
-  Xray и Clash YAML. В отдельной ветке добавлены SIP022/2022 AES-128/256-GCM
-  через TCP и нативный UDP с защитой от повторов; полный CI и Xray interop
-  прошли на head `2c0d14e`, включение в main ожидает PR. SIP003 plugins,
+  Xray и Clash YAML. Также поддерживаются SIP022/2022 AES-128/256-GCM
+  через TCP и нативный UDP с защитой от повторов. SIP003 plugins,
   UDP-over-TCP и legacy stream ciphers не поддерживаются.
 
 ### Hysteria 2
@@ -271,14 +282,24 @@ stage-by-stage decision history is in [PLAN.md](PLAN.md) (in Russian).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Modular architecture and networking
+- Shared errors, network types, relay and transport primitives now live in
+  separate crates. VLESS and Vision setup is separate from opening a channel.
+- Network changes retire DNS connections and shared HTTP/2 and HTTP/3 pools.
+  FakeIP mappings survive a network change.
+- Reload reserves new listener ports before publishing routing changes.
+  If a port is busy, the previous configuration keeps running.
+- Shutdown and reload cancel background tasks for the retired configuration.
+  Linux and Windows route management now have separate modules.
+
 ### Shadowsocks
 - Added a classic Shadowsocks AEAD outbound for TCP and native UDP, supporting
   `aes-128-gcm`, `aes-256-gcm`, and `chacha20-ietf-poly1305`. SIP002 links and
   sing-box, Xray, and Clash YAML records are imported. SIP003 plugins,
-  UDP-over-TCP, and legacy stream ciphers are unsupported. A separate branch
-  adds SIP022/2022 AES-128/256-GCM over TCP and native UDP with replay
-  protection; full CI and Xray interop passed on head `2c0d14e`, and inclusion
-  in main awaits the target PR.
+  UDP-over-TCP, and legacy stream ciphers are unsupported. SIP022/2022 AES-128/256-GCM
+  over TCP and native UDP includes replay protection.
 
 ### Hysteria 2
 - The TCP/UDP runtime is wired into the outbound factory, sing-box config, and URI subscriptions; each outbound reuses an authenticated QUIC connection. Supported sing-box fields are converted through the URI model and unsupported options are rejected. The official v2.13.0 server passed limited loopback TCP/UDP echo interoperability, including IPv4/IPv6 and a 4096-byte UDP payload. `rc_network_changed` now notifies outbounds; Hysteria 2 drops its shared QUIC session, and the interop scenario covers fresh TCP/UDP requests after the signal. A real interface transition and production readiness remain unverified, so the feature stays experimental.
