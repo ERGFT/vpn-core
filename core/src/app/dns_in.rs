@@ -88,7 +88,7 @@ impl DnsInbound {
             };
             let q = buf[..n].to_vec();
             let (this, socket) = (self.clone(), socket.clone());
-            tokio::spawn(async move {
+            self.routers.spawn_session(async move {
                 let _permit = permit;
                 if let Some(a) = this.answer(&q).await {
                     let _ = socket.send_to(&fit_udp(&q, a), from).await;
@@ -121,7 +121,7 @@ impl DnsInbound {
                 continue;
             };
             let this = self.clone();
-            tokio::spawn(async move {
+            self.routers.spawn_session(async move {
                 let _permit = permit;
                 this.tcp_conn(s, peer).await;
             });

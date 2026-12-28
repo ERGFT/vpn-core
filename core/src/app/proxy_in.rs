@@ -189,11 +189,11 @@ impl ProxyInbound {
             };
             socket.set_nodelay(true).ok();
             let this = self.clone();
-            let routers = routers.clone();
+            let session_routers = routers.clone();
             let guard = guard.clone();
-            tokio::spawn(async move {
+            routers.spawn_session(async move {
                 let _permit = permit;
-                if let Err(e) = this.handle(socket, peer, routers, guard).await {
+                if let Err(e) = this.handle(socket, peer, session_routers, guard).await {
                     tracing::warn!(%peer, error = %e, "соединение завершилось с ошибкой");
                 }
             });

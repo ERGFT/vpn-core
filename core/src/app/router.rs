@@ -43,15 +43,41 @@ pub struct Router {
 /// Текущий маршрутизатор. Перечитывание настроек подменяет его целиком;
 /// открытые соединения живут со старыми выходами, новые идут по новым
 /// правилам.
-pub struct RouterHandle(RwLock<Arc<Router>>);
+pub struct RouterHandle {
+    current: RwLock<Arc<Router>>,
+    sessions: tokio_util::sync::CancellationToken,
+}
 
 impl RouterHandle {
     pub fn new(r: Router) -> Arc<Self> {
-        Arc::new(RouterHandle(RwLock::new(Arc::new(r))))
+        Arc::new(RouterHandle {
+            current: RwLock::new(Arc::new(r)),
+            sessions: Default::default(),
+        })
+    }
+
+    pub(super) fn session_guard(&self) -> tokio_util::sync::DropGuard {
+        self.sessions.clone().drop_guard()
+    }
+
+    // Cover work that has not reached Tracker yet. Replacing the router
+    // must not interrupt existing sessions or pending handshakes.
+    pub(super) fn spawn_session(
+        &self,
+        task: impl std::future::Future<Output = ()> + Send + 'static,
+    ) {
+        let stop = self.sessions.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                _ = stop.cancelled() => {},
+                _ = task => {},
+            }
+        });
     }
 
     pub fn get(&self) -> Arc<Router> {
-        self.0
+        self.current
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -59,7 +85,7 @@ impl RouterHandle {
 
     pub fn set(&self, r: Arc<Router>) {
         *self
-            .0
+            .current
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = r;
     }

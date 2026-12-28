@@ -224,6 +224,7 @@ pub struct Running {
     errors: mpsc::UnboundedReceiver<Error>,
     terminal_error: Option<Error>,
     api_task: Option<AbortHandle>,
+    _sessions: tokio_util::sync::DropGuard,
     /// Маршруты TUN: держатся ради `Drop` — снимаются при уничтожении.
     #[allow(dead_code)]
     routes: Vec<tun::route::RouteGuard>,
@@ -1356,6 +1357,7 @@ impl App {
             groups,
             mut subs,
         } = core;
+        let sessions = routers.session_guard();
         let (errors_tx, errors_rx) = mpsc::unbounded_channel();
         let mut listen_addrs = Vec::new();
         let mut inbounds = Vec::new();
@@ -1522,6 +1524,7 @@ impl App {
             errors: errors_rx,
             terminal_error: None,
             api_task,
+            _sessions: sessions,
             routes,
             _tun_resolver: tun_resolver,
         })

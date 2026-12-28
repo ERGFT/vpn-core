@@ -315,7 +315,23 @@ async fn dropping_running_closes_an_active_proxy_session() {
     assert_eq!(rep, 0);
     assert!(echo_ok(&mut client, b"before shutdown").await);
 
+    // The SOCKS method is accepted, but the target has not been sent yet.
+    let mut pending = TcpStream::connect(running.listen_addrs[0]).await.unwrap();
+    pending.write_all(&[5, 1, 0]).await.unwrap();
+    let mut method = [0; 2];
+    tokio::time::timeout(T, pending.read_exact(&mut method))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(method, [5, 0]);
     drop(running);
+    assert_eq!(
+        tokio::time::timeout(T, pending.read(&mut method))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     let mut byte = [0u8; 1];
     let read = tokio::time::timeout(T, client.read(&mut byte))
         .await

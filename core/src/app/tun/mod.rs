@@ -289,7 +289,7 @@ impl TunInbound {
                         continue;
                     };
                     let (this, router) = (self.clone(), routers.get());
-                    tokio::spawn(async move {
+                    routers.spawn_session(async move {
                         let _permit = permit;
                         let (src, dst) = (*t.local_addr(), *t.remote_addr());
                         if let Err(e) = this.tcp(t, &router).await {
@@ -299,7 +299,7 @@ impl TunInbound {
                 }
                 Some(u) = udp_rx.recv() => {
                     let (this, router) = (self.clone(), routers.get());
-                    tokio::spawn(async move {
+                    routers.spawn_session(async move {
                         let (src, dst) = (u.local_addr(), u.peer_addr());
                         if let Err(e) = this.udp(u, &router).await {
                             tracing::debug!(%src, %dst, error = %e, "tun: UDP-поток завершился с ошибкой");
