@@ -26,6 +26,7 @@ fn router_pinned_servers(
             OutboundKind::Vless
             | OutboundKind::Trojan
             | OutboundKind::Hysteria2
+            | OutboundKind::Vmess
             | OutboundKind::Shadowsocks
             | OutboundKind::Socks5
             | OutboundKind::HttpConnect => router.get(&o.tag).and_then(|b| b.server()),
@@ -141,6 +142,7 @@ pub(super) fn build_core(
             OutboundKind::Vless
             | OutboundKind::Trojan
             | OutboundKind::Hysteria2
+            | OutboundKind::Vmess
             | OutboundKind::Shadowsocks
             | OutboundKind::Socks5
             | OutboundKind::HttpConnect => outbound_factory::build_proxy(o, &detour_slots)?,

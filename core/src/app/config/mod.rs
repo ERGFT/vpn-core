@@ -239,6 +239,7 @@ pub enum OutboundKind {
     Trojan,
     /// Hysteria 2 over QUIC (sharing link in `link` or `link_file`).
     Hysteria2,
+    Vmess,
     /// Shadowsocks classic AEAD proxy (sharing link in `link` or `link_file`).
     Shadowsocks,
     /// SOCKS5 proxy для исходящих TCP CONNECT-соединений.
