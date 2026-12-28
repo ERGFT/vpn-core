@@ -64,7 +64,7 @@ use tokio::task::AbortHandle;
 
 use crate::error::{Error, Result};
 use crate::socks5::Credentials;
-use crate::vless::{Address, Security, VlessConfig};
+use crate::vless::{Security, VlessConfig};
 use composition::build_core;
 use config::{Config, InboundKind, OutboundKind};
 use dns::Dns;
@@ -72,6 +72,7 @@ use dns_in::DnsInbound;
 use group::{Group, GroupSettings, Strategy};
 use outbound::{DirectOutbound, Outbound};
 use proxy_in::ProxyInbound;
+use reality_net::Address;
 use router::RouterHandle;
 use stats::Tracker;
 use subscription::Subscription;
@@ -107,12 +108,7 @@ pub const GLOBAL: &str = "GLOBAL";
 /// Минимальная длина пароля входа, если он открыт в сеть.
 pub const MIN_LAN_PASSWORD: usize = 12;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Network {
-    Tcp,
-    Udp,
-}
+pub use reality_net::Network;
 
 /// Что известно о соединении, когда выбирается выход.
 #[derive(Debug, Clone)]

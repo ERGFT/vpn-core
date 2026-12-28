@@ -22,7 +22,7 @@ use crate::error::{Error, Result};
 use crate::transport::fragment::{Fragment, FragmentStream};
 use crate::transport::noise::Noise;
 use crate::transport::AsyncStream;
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Lazy reference used to connect an outbound through another outbound.
 pub(crate) type OutboundSlot = Arc<OnceLock<Arc<dyn Outbound>>>;
@@ -701,7 +701,7 @@ impl UdpSession for DnsUdp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::Network;
+    use reality_net::Network;
 
     #[test]
     fn group_capability_aggregation_preserves_unknowns() {

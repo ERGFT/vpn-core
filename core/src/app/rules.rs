@@ -22,7 +22,7 @@ use super::geo::{self, SiteEntry};
 use super::outbound::Outbound;
 use super::{Metadata, Network};
 use crate::error::{Error, Result};
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Порт или диапазон: `443`, `"443"`, `"1000-2000"`.
 #[derive(Debug, Clone, Deserialize)]

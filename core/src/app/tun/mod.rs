@@ -40,7 +40,7 @@ use super::sniff_quic;
 use super::{Metadata, Network};
 use crate::error::{Error, Result};
 use crate::relay;
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Настройки входа `tun` (уже проверенные).
 #[derive(Debug, Clone)]

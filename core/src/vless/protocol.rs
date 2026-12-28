@@ -24,7 +24,8 @@
 //! ClientHello (Этап 3) и REALITY (Этап 5) работают на уровне ниже, здесь
 //! их нет.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+#[cfg(test)]
+use std::net::Ipv4Addr;
 
 use bytes::{BufMut, BytesMut};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
@@ -43,12 +44,7 @@ pub enum Command {
     Mux = 0x03,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Address {
-    Ipv4(Ipv4Addr),
-    Domain(String),
-    Ipv6(Ipv6Addr),
-}
+pub use reality_net::Address;
 
 fn type_byte(addr: &Address) -> u8 {
     match addr {
@@ -92,16 +88,6 @@ fn encoded_len_hint(addr: &Address) -> usize {
         Address::Ipv4(_) => 5,
         Address::Domain(d) => 2 + d.len(),
         Address::Ipv6(_) => 17,
-    }
-}
-
-impl std::fmt::Display for Address {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Address::Ipv4(a) => write!(f, "{a}"),
-            Address::Domain(d) => write!(f, "{d}"),
-            Address::Ipv6(a) => write!(f, "{a}"),
-        }
     }
 }
 

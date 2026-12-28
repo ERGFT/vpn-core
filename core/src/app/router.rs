@@ -20,7 +20,7 @@ use super::stats::{ConnInfo, Counted, Mode, Tracker};
 use super::Metadata;
 use crate::error::{Error, Result};
 use crate::transport::AsyncStream;
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Потолок длины имени: поле длины в заголовках выходов — один байт.
 const MAX_DOMAIN_LEN: usize = 255;
@@ -338,8 +338,8 @@ mod tests {
     use crate::app::config::Config;
     use crate::app::geo::tests::{build_ips, build_sites};
     use crate::app::outbound::{BlockOutbound, DirectOutbound};
-    use crate::app::Network;
-    use crate::vless::Address;
+    use reality_net::Address;
+    use reality_net::Network;
     use std::path::Path;
 
     fn outs() -> Vec<Arc<dyn Outbound>> {
