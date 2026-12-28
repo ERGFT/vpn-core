@@ -1171,25 +1171,46 @@ async fn bind_listener(
     let listen = i
         .listen
         .ok_or_else(|| Error::Config("missing listener address".into()))?;
-    let (tcp, existing_udp) = match reuse {
-        Some(s) => (s.tcp, s.udp),
-        None => (
-            Arc::new(
-                TcpListener::bind(listen)
-                    .await
-                    .map_err(|e| bind_err(listen, e))?,
-            ),
-            None,
-        ),
-    };
-    let addr = tcp.local_addr()?;
-    let udp = if i.kind == InboundKind::Dns {
-        Some(match existing_udp {
-            Some(socket) => socket,
-            None => Arc::new(UdpSocket::bind(addr).await.map_err(|e| bind_err(addr, e))?),
-        })
+    let mut reusable = reuse;
+    // A TCP port assigned by the OS may already be reserved for UDP.
+    // Only a fresh port-zero request permits choosing another port.
+    let mut retries = if listen.port() == 0 && reusable.is_none() {
+        31
     } else {
-        None
+        0
+    };
+    let (tcp, udp, addr) = loop {
+        let (tcp, existing_udp) = match reusable.take() {
+            Some(s) => (s.tcp, s.udp),
+            None => (
+                Arc::new(
+                    TcpListener::bind(listen)
+                        .await
+                        .map_err(|e| bind_err(listen, e))?,
+                ),
+                None,
+            ),
+        };
+        let addr = tcp.local_addr()?;
+        if i.kind != InboundKind::Dns {
+            break (tcp, None, addr);
+        }
+        if let Some(socket) = existing_udp {
+            break (tcp, Some(socket), addr);
+        }
+        match UdpSocket::bind(addr).await {
+            Ok(socket) => break (tcp, Some(Arc::new(socket)), addr),
+            Err(e)
+                if retries > 0
+                    && matches!(
+                        e.kind(),
+                        std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied
+                    ) =>
+            {
+                retries -= 1;
+            }
+            Err(e) => return Err(bind_err(addr, e)),
+        }
     };
     Ok(PreparedListener {
         inbound: i,
