@@ -11,9 +11,9 @@ use futures_util::future::BoxFuture;
 use quinn::Connection;
 use tokio::sync::{mpsc, Mutex};
 
-use crate::app::outbound::{Packet, UdpSession};
 use crate::error::{Error, Result};
-use crate::vless::Address;
+use reality_net::Address;
+use reality_net::{Packet, UdpSession};
 
 const MAX_ADDRESS: usize = 2048;
 const MAX_UDP_PAYLOAD: usize = 4096;

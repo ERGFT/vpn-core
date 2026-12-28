@@ -20,11 +20,11 @@ use quinn::{AsyncUdpSocket, UdpPoller};
 use rustls::RootCertStore;
 use tokio::sync::mpsc;
 
-use crate::app::outbound::UdpSession;
 use crate::error::{Error, Result};
 use crate::hysteria2::PortRange;
 use crate::hysteria2_obfs::{salamander_unwrap, salamander_wrap};
-use crate::vless::Address;
+use reality_net::Address;
+use reality_net::UdpSession;
 
 /// Настройки клиента QUIC: проверка сертификата по `roots` (или по
 /// встроенному набору), ALPN, keep-alive.

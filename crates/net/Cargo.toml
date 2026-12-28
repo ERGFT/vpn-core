@@ -11,3 +11,6 @@ description = "Shared network types and I/O contracts."
 
 [dependencies]
 serde.workspace = true
+reality-errors = { path = "../errors" }
+tokio = { version = "1", features = ["io-util"] }
+futures-util.workspace = true
