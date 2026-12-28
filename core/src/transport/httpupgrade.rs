@@ -15,13 +15,13 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
-use uuid::Uuid;
 
 use crate::error::{Error, Result};
 use crate::transport::browser_headers::Variant;
 use crate::transport::tcp_tls::{connect_tls_by_security, SecureStream};
 use crate::transport::TransportConfig;
-use crate::vless::protocol::{vless_connect, Address, Command, VlessStream};
+// Compatibility exports for existing callers.
+pub use crate::vless::dial::connect_command_httpupgrade_config;
 
 /// Потолок на размер заголовков ответа — защита от сервера, который шлёт
 /// бесконечный ответ вместо 101.
@@ -187,18 +187,6 @@ pub async fn connect_httpupgrade(cfg: &TransportConfig) -> Result<HttpUpgradeVle
         prefix: buf.split_off(head_len),
         pos: 0,
     })
-}
-
-/// Полное открытие соединения: транспорт + заголовок VLESS.
-pub async fn connect_command_httpupgrade_config(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    command: Command,
-    target: Address,
-    target_port: u16,
-) -> Result<VlessStream<HttpUpgradeVlessStream>> {
-    let stream = connect_httpupgrade(cfg).await?;
-    vless_connect(stream, id, command, &target, target_port).await
 }
 
 #[cfg(test)]
