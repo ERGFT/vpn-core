@@ -126,3 +126,31 @@ curl --socks5-hostname 127.0.0.1:1080 https://example.com
 
 In a browser — set the SOCKS5 proxy to `127.0.0.1:1080` (in Firefox —
 "Connection Settings", together with "Proxy DNS when using SOCKS v5").
+
+## Clap option reference
+
+<!-- generated:options -->
+| Option | Rust type | Explicit default | Environment |
+|---|---|---|---|
+| `--config` | `Option<PathBuf>` | — | — |
+| `--check` | `bool` | — | — |
+| `--system-proxy` | `bool` | — | — |
+| `--system-proxy-off` | `bool` | — | — |
+| `--tun-cleanup` | `bool` | — | — |
+| `--log-file` | `Option<PathBuf>` | — | — |
+| `--service-install` | `bool` | — | — |
+| `--service-uninstall` | `bool` | — | — |
+| `--autostart-install` | `bool` | — | — |
+| `--autostart-uninstall` | `bool` | — | — |
+| `--server` | `Option<String>` | — | `REALITY_SERVER` |
+| `--server-file` | `Option<PathBuf>` | — | — |
+| `--listen` | `SocketAddr` | `127.0.0.1:1080` | — |
+| `--sniff` | `bool` | — | — |
+| `--auth` | `Option<String>` | — | `REALITY_SOCKS_AUTH` |
+| `--auth-file` | `Option<PathBuf>` | — | — |
+| `--max-conns` | `usize` | `512` | — |
+| `--ca` | `Option<PathBuf>` | — | — |
+| `--no-xudp` | `bool` | — | — |
+| `--allow-ip` | `Vec<IpNet>` | — | — |
+| `--allow-insecure` | `bool` | — | — |
+<!-- /generated:options -->
