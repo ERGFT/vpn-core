@@ -140,6 +140,20 @@ fn addresses() -> &'static ServerAddresses {
     ADDRESSES.get_or_init(Default::default)
 }
 
+// Construct before spawn so even a runtime stopped before the first poll
+// releases the refresh slot. New generations have distinct keys.
+struct RefreshSlot((u64, String));
+
+impl Drop for RefreshSlot {
+    fn drop(&mut self) {
+        addresses()
+            .refreshing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
 /// Invalidate cached upstream IPs when the host reports a network change.
 /// The generation also prevents a DNS request started on the old network
 /// from repopulating the cache after invalidation.
@@ -212,22 +226,19 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .insert(refresh_key.clone())
                 {
+                    let slot = RefreshSlot(refresh_key);
                     let (h, k) = (host.to_string(), key.clone());
                     tokio::spawn(async move {
+                        let _slot = slot;
                         if let Ok(a) = resolve_host(&h, port).await {
                             let mut cache = addresses()
                                 .cache
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
                             if addresses().generation.load(Ordering::Acquire) == generation {
-                                cache.insert(k.clone(), (a, std::time::Instant::now()));
+                                cache.insert(k, (a, std::time::Instant::now()));
                             }
                         }
-                        addresses()
-                            .refreshing
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .remove(&refresh_key);
                     });
                 }
                 if addresses().generation.load(Ordering::Acquire) == generation {
