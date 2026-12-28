@@ -77,6 +77,9 @@ impl Dns {
     /// change. Fake-IP mappings remain stable so existing TUN destinations
     /// can still be mapped to their original names.
     pub fn network_changed(&self) {
+        for server in &self.servers {
+            server.network_changed();
+        }
         self.network_generation.fetch_add(1, Ordering::AcqRel);
         if let Some(cache) = &self.cache {
             cache.clear();

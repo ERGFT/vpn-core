@@ -224,13 +224,37 @@ pub struct Upstream {
     port: u16,
     detour: Option<Arc<dyn Outbound>>,
     roots: Option<rustls::RootCertStore>,
+    connections: Mutex<Arc<Connections>>,
+}
+
+// A request retains its original generation across retries. A late connection
+// can only be returned to the retired pools, never to a new network.
+#[derive(Default)]
+struct Connections {
+    stop: tokio_util::sync::CancellationToken,
     udp: tokio::sync::Mutex<Option<Arc<UdpClient>>>,
     tls_pool: Mutex<Vec<TlsConn>>,
     h2: tokio::sync::Mutex<Option<h2::client::SendRequest<Bytes>>>,
     quic: tokio::sync::Mutex<Option<(quinn::Endpoint, quinn::Connection)>>,
 }
 
+impl Drop for Connections {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
 impl Upstream {
+    pub(super) fn network_changed(&self) {
+        let old = std::mem::take(
+            &mut *self
+                .connections
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        drop(old);
+    }
+
     pub fn new(
         tag: String,
         address: &str,
@@ -251,10 +275,7 @@ impl Upstream {
             port,
             detour: if needs_detour { detour } else { None },
             roots,
-            udp: tokio::sync::Mutex::new(None),
-            tls_pool: Mutex::new(Vec::new()),
-            h2: tokio::sync::Mutex::new(None),
-            quic: tokio::sync::Mutex::new(None),
+            connections: Mutex::default(),
         })
     }
 
@@ -315,9 +336,15 @@ impl Upstream {
             Kind::Https { .. } | Kind::Quic => 0,
             _ => rand::random(),
         };
+        let generation = self
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let pools = generation.as_ref();
         let mut answer = match &self.kind {
             Kind::Udp => {
-                let a = self.exchange_udp(&mut q).await?;
+                let a = self.exchange_udp(pools, &mut q).await?;
                 if a.metadata.truncation {
                     // Не влез в UDP — повторить по TCP.
                     self.exchange_tcp(&q).await?
@@ -326,9 +353,9 @@ impl Upstream {
                 }
             }
             Kind::Tcp => self.exchange_tcp(&q).await?,
-            Kind::Tls => self.exchange_tls(&q).await?,
-            Kind::Https { path } => self.exchange_https(&q, path).await?,
-            Kind::Quic => self.exchange_quic(&q).await?,
+            Kind::Tls => self.exchange_tls(pools, &q).await?,
+            Kind::Https { path } => self.exchange_https(pools, &q, path).await?,
+            Kind::Quic => self.exchange_quic(pools, &q).await?,
             Kind::Local => local_answer(&q).await?,
             Kind::FakeIp => return Err(Error::Protocol("fakeip — не настоящий сервер".into())),
         };
@@ -340,8 +367,8 @@ impl Upstream {
         Ok(answer)
     }
 
-    async fn udp_client(&self) -> Result<Arc<UdpClient>> {
-        let mut g = self.udp.lock().await;
+    async fn udp_client(&self, pools: &Connections) -> Result<Arc<UdpClient>> {
+        let mut g = pools.udp.lock().await;
         if let Some(c) = g.as_ref() {
             if !c.closed.load(Ordering::Relaxed) {
                 return Ok(c.clone());
@@ -356,43 +383,48 @@ impl Upstream {
         let reader = client.clone();
         let (host, port) = (self.host.clone(), self.port);
         let tag = self.tag.clone();
+        let stop = pools.stop.clone();
         tokio::spawn(async move {
-            while let Ok(Some((src, sport, data))) = reader.session.recv().await {
-                // Ответ должен прийти с адреса сервера.
-                let from_server =
-                    sport == port && (matches!(host, Address::Domain(_)) || src == host);
-                if !from_server || data.len() < 2 {
-                    tracing::debug!(dns = %tag, "DNS: пакет не от сервера — отброшен");
-                    continue;
-                }
-                let id = u16::from_be_bytes([data[0], data[1]]);
-                if let Some(tx) = reader
-                    .pending
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .get_mut(&id)
-                    .and_then(Option::take)
-                {
-                    let _ = tx.send(data);
-                }
-            }
-            reader.closed.store(true, Ordering::Relaxed);
-            for tx in reader
-                .pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .values_mut()
-            {
-                tx.take();
-            }
+            let _ = stop
+                .run_until_cancelled(async move {
+                    while let Ok(Some((src, sport, data))) = reader.session.recv().await {
+                        // Ответ должен прийти с адреса сервера.
+                        let from_server =
+                            sport == port && (matches!(host, Address::Domain(_)) || src == host);
+                        if !from_server || data.len() < 2 {
+                            tracing::debug!(dns = %tag, "DNS: пакет не от сервера — отброшен");
+                            continue;
+                        }
+                        let id = u16::from_be_bytes([data[0], data[1]]);
+                        if let Some(tx) = reader
+                            .pending
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .get_mut(&id)
+                            .and_then(Option::take)
+                        {
+                            let _ = tx.send(data);
+                        }
+                    }
+                    reader.closed.store(true, Ordering::Relaxed);
+                    for tx in reader
+                        .pending
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .values_mut()
+                    {
+                        tx.take();
+                    }
+                })
+                .await;
         });
         *g = Some(client.clone());
         Ok(client)
     }
 
-    async fn exchange_udp(&self, q: &mut Message) -> Result<Message> {
+    async fn exchange_udp(&self, pools: &Connections, q: &mut Message) -> Result<Message> {
         for attempt in 0..2 {
-            let client = self.udp_client().await?;
+            let client = self.udp_client(pools).await?;
             let (tx, rx) = oneshot::channel();
             let reservation = reserve(&client.pending, q.metadata.id, tx)?;
             if client.closed.load(Ordering::Relaxed) {
@@ -441,12 +473,12 @@ impl Upstream {
             .await
     }
 
-    async fn exchange_tls(&self, q: &Message) -> Result<Message> {
+    async fn exchange_tls(&self, pools: &Connections, q: &Message) -> Result<Message> {
         let bytes = encode(q)?;
         tokio::time::timeout(STREAM_TIMEOUT, async {
             // Сначала — готовое соединение из запаса; если оно уже
             // закрыто сервером, — новое.
-            let pooled = self
+            let pooled = pools
                 .tls_pool
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -464,7 +496,7 @@ impl Upstream {
                 .await;
                 match r {
                     Ok(data) => {
-                        let mut pool = self
+                        let mut pool = pools
                             .tls_pool
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -482,8 +514,8 @@ impl Upstream {
         .map_err(|_| Error::Protocol(format!("DNS {}: сервер не ответил по TLS", self.tag)))?
     }
 
-    async fn h2_sender(&self) -> Result<h2::client::SendRequest<Bytes>> {
-        let mut g = self.h2.lock().await;
+    async fn h2_sender(&self, pools: &Connections) -> Result<h2::client::SendRequest<Bytes>> {
+        let mut g = pools.h2.lock().await;
         if let Some(s) = g.as_ref() {
             return Ok(s.clone());
         }
@@ -499,16 +531,26 @@ impl Upstream {
             .await
             .map_err(|e| Error::Protocol(format!("DoH: h2: {e}")))?;
         let tag = self.tag.clone();
+        let stop = pools.stop.clone();
         tokio::spawn(async move {
-            if let Err(e) = conn.await {
-                tracing::debug!(dns = %tag, error = %e, "DoH: соединение закрыто");
-            }
+            let _ = stop
+                .run_until_cancelled(async move {
+                    if let Err(e) = conn.await {
+                        tracing::debug!(dns = %tag, error = %e, "DoH: соединение закрыто");
+                    }
+                })
+                .await;
         });
         *g = Some(send.clone());
         Ok(send)
     }
 
-    async fn exchange_https(&self, q: &Message, path: &str) -> Result<Message> {
+    async fn exchange_https(
+        &self,
+        pools: &Connections,
+        q: &Message,
+        path: &str,
+    ) -> Result<Message> {
         let bytes = Bytes::from(encode(q)?);
         let authority = match (&self.host, self.port) {
             (Address::Ipv6(v6), 443) => format!("[{v6}]"),
@@ -518,7 +560,7 @@ impl Upstream {
         };
         let uri = format!("https://{authority}{path}");
         let once = || async {
-            let send = self.h2_sender().await?;
+            let send = self.h2_sender(pools).await?;
             let mut send = send
                 .ready()
                 .await
@@ -564,7 +606,7 @@ impl Upstream {
                 Err(e) => {
                     // Соединение могло закрыться — одна попытка с новым.
                     tracing::debug!(dns = %self.tag, error = %e, "DoH: повтор с новым соединением");
-                    *self.h2.lock().await = None;
+                    *pools.h2.lock().await = None;
                     once().await
                 }
             }
@@ -575,9 +617,8 @@ impl Upstream {
 }
 
 impl Upstream {
-    /// Соединение DoQ: готовое или новое (через UDP-сессию выхода).
-    async fn quic_conn(&self) -> Result<quinn::Connection> {
-        let mut g = self.quic.lock().await;
+    async fn quic_conn(&self, pools: &Connections) -> Result<quinn::Connection> {
+        let mut g = pools.quic.lock().await;
         if let Some((_, c)) = g.as_ref() {
             if c.close_reason().is_none() {
                 return Ok(c.clone());
@@ -599,11 +640,11 @@ impl Upstream {
 
     /// Один запрос — один двунаправленный поток: длина (2 байта) и
     /// сообщение в обе стороны (RFC 9250, 4.2).
-    async fn exchange_quic(&self, q: &Message) -> Result<Message> {
+    async fn exchange_quic(&self, pools: &Connections, q: &Message) -> Result<Message> {
         let bytes = encode(q)?;
         let what = format!("DoQ {}", self.tag);
         let once = || async {
-            let conn = self.quic_conn().await?;
+            let conn = self.quic_conn(pools).await?;
             let (mut send, mut recv) = conn
                 .open_bi()
                 .await
@@ -629,7 +670,7 @@ impl Upstream {
                 Ok(m) => Ok(m),
                 Err(e) => {
                     tracing::debug!(dns = %self.tag, error = %e, "DoQ: повтор с новым соединением");
-                    if let Some((_, c)) = self.quic.lock().await.take() {
+                    if let Some((_, c)) = pools.quic.lock().await.take() {
                         c.close(0u32.into(), b"");
                     }
                     once().await
