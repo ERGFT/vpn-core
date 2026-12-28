@@ -112,12 +112,17 @@ impl Outbound for Hysteria2Outbound {
     }
 
     fn network_changed(&self) {
-        self.network_generation.fetch_add(1, Ordering::AcqRel);
-        let connection = self
-            .connection
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        // Advance the generation and evict its predecessor under the same
+        // lock used to publish connections. Otherwise a simultaneous dial
+        // can publish a new-generation connection just before take().
+        let connection = {
+            let mut current = self
+                .connection
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            self.network_generation.fetch_add(1, Ordering::AcqRel);
+            current.take()
+        };
         if let Some((_, connection)) = connection {
             connection.connection.close(0u32.into(), b"network changed");
         }
