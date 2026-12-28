@@ -1,0 +1,42 @@
+name: Documentation audit
+on:
+  schedule:
+    - cron: "37 3 * * 2"
+    - cron: "17 5 1 * *"
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  audit-guides:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 scripts/docs.py
+      - if: always() && github.event.schedule != '17 5 1 * *'
+        run: python3 scripts/doc_audit.py >> "$GITHUB_STEP_SUMMARY"
+      - if: always() && github.event.schedule != '37 3 * * 2'
+        run: python3 scripts/doc_audit.py --monthly >> "$GITHUB_STEP_SUMMARY"
+
+  snapshot:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: git archive -o documentation.zip HEAD -- docs README.md README.en.md CHANGELOG.md examples
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: documentation-${{ github.sha }}
+          path: documentation.zip
+          if-no-files-found: error
