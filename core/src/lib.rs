@@ -39,6 +39,7 @@ pub mod hostname;
 pub mod http1;
 pub mod hysteria2;
 pub(crate) mod hysteria2_obfs;
+mod hysteria2_socket;
 #[allow(
     dead_code,
     reason = "Hysteria transport is implemented in stages before production factory wiring"
