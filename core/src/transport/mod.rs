@@ -12,6 +12,7 @@ pub mod raw;
 pub mod tcp_tls;
 pub mod ws;
 pub mod xhttp;
+mod xhttp_settings;
 
 pub use tcp_tls::{
     connect_and_handshake, connect_tls, connect_tls_capturing_client_hello, connect_tls_with_alpn,

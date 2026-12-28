@@ -30,7 +30,7 @@ use rand::RngExt;
 use tokio::sync::OnceCell;
 
 use crate::error::{Error, Result};
-use crate::transport::xhttp::Range;
+use crate::transport::xhttp_settings::Range;
 
 /// Уменьшить счётчик на 1, если он больше нуля (без `fetch_update`: в
 /// новых Rust он переименован в `try_update`, которого нет в MSRV).

@@ -30,7 +30,7 @@ use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use crate::error::{Error, Result};
-use crate::transport::xhttp::Range;
+use crate::transport::xhttp_settings::Range;
 
 /// Что дробить.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
