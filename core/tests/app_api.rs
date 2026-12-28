@@ -247,6 +247,18 @@ async fn reload_keeps_open_connections_and_applies_new_rules() {
     assert_eq!(rep, 0);
     assert!(echo_ok(&mut s, b"still direct").await);
 
+    // A failed bind must leave both existing streams and new routing intact.
+    let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let extra = format!(
+        r#", {{"type":"http","tag":"busy","listen":"127.0.0.1","listen_port":{}}}"#,
+        busy.local_addr().unwrap().port()
+    );
+    let blocked = Config::parse(&base_with("block", "", &extra, "127.0.0.1")).unwrap();
+    assert!(r.reload(blocked).await.is_err());
+    let (mut fresh, rep) = socks_connect(proxy, echo).await;
+    assert_eq!(rep, 0);
+    assert!(echo_ok(&mut fresh, b"after failed bind").await);
+
     // Новые правила: всё в block; плюс ещё один вход.
     let text = base_with(
         "block",

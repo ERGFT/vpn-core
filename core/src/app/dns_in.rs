@@ -65,7 +65,9 @@ fn fit_udp(query: &[u8], answer: Vec<u8>) -> Vec<u8> {
 
 impl DnsInbound {
     pub async fn serve_udp(self: Arc<Self>, socket: UdpSocket) -> Result<()> {
-        let socket = Arc::new(socket);
+        self.serve_shared_udp(Arc::new(socket)).await
+    }
+    pub(super) async fn serve_shared_udp(self: Arc<Self>, socket: Arc<UdpSocket>) -> Result<()> {
         let slots = Arc::new(tokio::sync::Semaphore::new(CONCURRENCY));
         let mut buf = vec![0u8; 65535];
         loop {
@@ -96,6 +98,12 @@ impl DnsInbound {
     }
 
     pub async fn serve_tcp(self: Arc<Self>, listener: TcpListener) -> Result<()> {
+        self.serve_shared_tcp(Arc::new(listener)).await
+    }
+    pub(super) async fn serve_shared_tcp(
+        self: Arc<Self>,
+        listener: Arc<TcpListener>,
+    ) -> Result<()> {
         let slots = Arc::new(tokio::sync::Semaphore::new(self.max_conns.max(1)));
         loop {
             let (s, peer) = match listener.accept().await {

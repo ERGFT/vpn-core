@@ -181,6 +181,7 @@ struct Live {
     tag: Arc<str>,
     kind: InboundKind,
     addr: Option<SocketAddr>,
+    sockets: Option<ListenerSockets>,
     tasks: Vec<AbortHandle>,
 }
 
@@ -318,12 +319,13 @@ impl Drop for Running {
         if let Some(a) = &self.api_task {
             a.abort();
         }
-        let st = self
+        let mut st = self
             .ctl
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for l in &st.inbounds {
+        for l in &mut st.inbounds {
+            l.sockets.take();
             for t in &l.tasks {
                 t.abort();
             }
@@ -1135,20 +1137,64 @@ fn auth_fingerprint(auth: Option<&str>) -> String {
     }
 }
 
-/// Открыть вход, слушающий адрес (всё, кроме TUN).
-async fn start_listener(
+#[derive(Clone)]
+struct ListenerSockets {
+    tcp: Arc<TcpListener>,
+    udp: Option<Arc<UdpSocket>>,
+}
+
+struct PreparedListener {
+    inbound: BuiltInbound,
+    addr: SocketAddr,
+    sockets: ListenerSockets,
+}
+
+async fn bind_listener(
     i: BuiltInbound,
-    routers: &Arc<RouterHandle>,
-    errors: &mpsc::UnboundedSender<Error>,
-) -> Result<Live> {
+    reuse: Option<ListenerSockets>,
+) -> Result<PreparedListener> {
     let bind_err =
         |a: SocketAddr, e: std::io::Error| Error::Config(format!("не удалось слушать {a}: {e}"));
-    #[allow(clippy::expect_used, reason = "инвариант: проверено при сборке")]
-    let listen = i.listen.expect("проверено при сборке");
-    let listener = TcpListener::bind(listen)
-        .await
-        .map_err(|e| bind_err(listen, e))?;
-    let addr = listener.local_addr()?;
+    let listen = i
+        .listen
+        .ok_or_else(|| Error::Config("missing listener address".into()))?;
+    let (tcp, existing_udp) = match reuse {
+        Some(s) => (s.tcp, s.udp),
+        None => (
+            Arc::new(
+                TcpListener::bind(listen)
+                    .await
+                    .map_err(|e| bind_err(listen, e))?,
+            ),
+            None,
+        ),
+    };
+    let addr = tcp.local_addr()?;
+    let udp = if i.kind == InboundKind::Dns {
+        Some(match existing_udp {
+            Some(socket) => socket,
+            None => Arc::new(UdpSocket::bind(addr).await.map_err(|e| bind_err(addr, e))?),
+        })
+    } else {
+        None
+    };
+    Ok(PreparedListener {
+        inbound: i,
+        addr,
+        sockets: ListenerSockets { tcp, udp },
+    })
+}
+
+fn start_listener(
+    prepared: PreparedListener,
+    routers: &Arc<RouterHandle>,
+    errors: &mpsc::UnboundedSender<Error>,
+) -> Live {
+    let PreparedListener {
+        inbound: i,
+        addr,
+        sockets,
+    } = prepared;
     let mut tasks = Vec::new();
     match i.svc {
         InboundSvc::Proxy(p) => {
@@ -1160,24 +1206,33 @@ async fn start_listener(
                 sniff = p.sniff,
                 "прокси слушает"
             );
-            tasks.push(spawn_task(errors, p.serve(listener, routers.clone())));
+            tasks.push(spawn_task(
+                errors,
+                p.serve_shared(sockets.tcp.clone(), routers.clone()),
+            ));
         }
         InboundSvc::Dns(d) => {
             // UDP — на тот же порт, что и TCP (важно при порте 0).
-            let udp = UdpSocket::bind(addr).await.map_err(|e| bind_err(addr, e))?;
+            let Some(udp) = sockets.udp.clone() else {
+                unreachable!("DNS sockets are prepared together")
+            };
             tracing::info!(inbound = %d.tag, addr = %addr, "DNS слушает (UDP и TCP)");
-            tasks.push(spawn_task(errors, d.clone().serve_tcp(listener)));
-            tasks.push(spawn_task(errors, d.serve_udp(udp)));
+            tasks.push(spawn_task(
+                errors,
+                d.clone().serve_shared_tcp(sockets.tcp.clone()),
+            ));
+            tasks.push(spawn_task(errors, d.serve_shared_udp(udp)));
         }
         InboundSvc::Tun(_) => unreachable!("TUN запускается отдельно"),
     }
-    Ok(Live {
+    Live {
         key: i.key,
         tag: i.tag,
         kind: i.kind,
         addr: Some(addr),
+        sockets: Some(sockets),
         tasks,
-    })
+    }
 }
 
 /// Проверки групп, обновление подписок, сохранение fake-IP.
@@ -1372,11 +1427,12 @@ impl App {
                     tag: i.tag,
                     kind: i.kind,
                     addr: None,
+                    sockets: None,
                     tasks: vec![task],
                 });
                 continue;
             }
-            let l = start_listener(i, &routers, &errors_tx).await?;
+            let l = start_listener(bind_listener(i, None).await?, &routers, &errors_tx);
             for t in &l.tasks {
                 cleanup.watch(t);
             }
@@ -1439,6 +1495,15 @@ impl App {
             tun_resolver,
         })
     }
+}
+
+struct ReloadPlan {
+    config: Config,
+    router: router::Router,
+    core: Core,
+    keys: Vec<String>,
+    listeners: Vec<PreparedListener>,
+    notes: Vec<String>,
 }
 
 impl Controller {
@@ -1557,6 +1622,11 @@ impl Controller {
     /// изменились. Ошибка в настройках — ничего не меняется.
     pub async fn reload(&self, new: Config) -> Result<Vec<String>> {
         let _one = self.reload_lock.lock().await;
+        let plan = self.prepare_reload(new).await?;
+        Ok(self.publish_reload(plan))
+    }
+
+    async fn prepare_reload(&self, new: Config) -> Result<ReloadPlan> {
         let tags = inbound_tags(&new)?;
         let (old_dns, old_api) = {
             let st = self
@@ -1575,7 +1645,65 @@ impl Controller {
             notes.push("api: изменения вступят в силу после перезапуска".to_string());
         }
 
-        // Дальше ошибок настроек уже нет — применяем.
+        let keys: Vec<_> = built.iter().map(|b| b.key.clone()).collect();
+        let pending = {
+            let st = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let old_tun = st
+                .inbounds
+                .iter()
+                .find(|l| l.kind == InboundKind::Tun)
+                .map(|l| &l.key);
+            let new_tun = built
+                .iter()
+                .find(|b| b.kind == InboundKind::Tun)
+                .map(|b| &b.key);
+            if old_tun != new_tun {
+                notes.push("tun: изменения входа TUN вступят в силу после перезапуска".into());
+            }
+            // Take each old socket at most once. Duplicate listeners must still fail to bind.
+            let mut reusable: std::collections::HashMap<_, _> = st
+                .inbounds
+                .iter()
+                .filter(|l| !keys.contains(&l.key))
+                .filter_map(|l| Some((l.addr?, l.sockets.clone()?)))
+                .collect();
+            built
+                .into_iter()
+                .filter(|b| {
+                    b.kind != InboundKind::Tun && !st.inbounds.iter().any(|l| l.key == b.key)
+                })
+                .map(|b| {
+                    let reuse = b.listen.and_then(|addr| reusable.remove(&addr));
+                    (b, reuse)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut listeners = Vec::new();
+        for (b, reuse) in pending {
+            listeners.push(bind_listener(b, reuse).await?);
+        }
+        Ok(ReloadPlan {
+            config: new,
+            router,
+            core,
+            keys,
+            listeners,
+            notes,
+        })
+    }
+
+    fn publish_reload(&self, plan: ReloadPlan) -> Vec<String> {
+        let ReloadPlan {
+            config: new,
+            router,
+            core,
+            keys,
+            listeners,
+            notes,
+        } = plan;
         let Core {
             dns,
             outbounds,
@@ -1617,8 +1745,7 @@ impl Controller {
             subs.into_iter().map(|(s, _)| s).collect();
 
         // Входы: остановить исчезнувшие и изменившиеся, открыть новые.
-        let new_keys: Vec<String> = built.iter().map(|b| b.key.clone()).collect();
-        let to_start: Vec<BuiltInbound> = {
+        {
             let mut st = self
                 .state
                 .lock()
@@ -1628,77 +1755,20 @@ impl Controller {
             }
             st.dns = dns;
             st.config = new;
-            let old_tun = st
-                .inbounds
-                .iter()
-                .find(|l| l.kind == InboundKind::Tun)
-                .map(|l| l.key.clone());
-            let new_tun = built
-                .iter()
-                .find(|b| b.kind == InboundKind::Tun)
-                .map(|b| b.key.clone());
-            if old_tun != new_tun {
-                notes.push("tun: изменения входа TUN вступят в силу после перезапуска".to_string());
-            }
-            let mut kept = Vec::new();
-            for l in std::mem::take(&mut st.inbounds) {
-                if l.kind == InboundKind::Tun || new_keys.contains(&l.key) {
-                    kept.push(l);
-                } else {
-                    tracing::info!(inbound = %l.tag, "вход остановлен (настройки изменились)");
-                    for t in &l.tasks {
-                        t.abort();
-                    }
+            st.inbounds.retain(|l| {
+                if l.kind == InboundKind::Tun || keys.contains(&l.key) {
+                    return true;
                 }
-            }
-            st.inbounds = kept;
-            let running: Vec<String> = st.inbounds.iter().map(|l| l.key.clone()).collect();
-            built
-                .into_iter()
-                .filter(|b| b.kind != InboundKind::Tun && !running.contains(&b.key))
-                .collect()
-        };
-        for b in to_start {
-            let tag = b.tag.clone();
-            // Порт мог ещё не освободиться после остановки старого входа.
-            let mut res = None;
-            for _ in 0..20 {
-                let attempt = BuiltInbound {
-                    listen: b.listen,
-                    tag: b.tag.clone(),
-                    kind: b.kind,
-                    svc: match &b.svc {
-                        InboundSvc::Proxy(p) => InboundSvc::Proxy(p.clone()),
-                        InboundSvc::Dns(d) => InboundSvc::Dns(d.clone()),
-                        InboundSvc::Tun(t) => InboundSvc::Tun(t.clone()),
-                    },
-                    key: b.key.clone(),
-                };
-                match start_listener(attempt, &self.routers, &self.errors).await {
-                    Ok(l) => {
-                        res = Some(Ok(l));
-                        break;
-                    }
-                    Err(e) => {
-                        res = Some(Err(e));
-                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                    }
+                for t in &l.tasks {
+                    t.abort();
                 }
-            }
-            #[allow(
-                clippy::expect_used,
-                reason = "инвариант: цикл выше делает хотя бы одну попытку"
-            )]
-            let res = res.expect("хотя бы одна попытка");
-            match res {
-                Ok(l) => self
-                    .state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .inbounds
-                    .push(l),
-                Err(e) => notes.push(format!("вход {tag}: {e}")),
-            }
+                false
+            });
+            st.inbounds.extend(
+                listeners
+                    .into_iter()
+                    .map(|l| start_listener(l, &self.routers, &self.errors)),
+            );
         }
         if crate::net_protect::tun_active() {
             // С TUN адреса новых серверов — заранее, в фоне.
@@ -1712,7 +1782,7 @@ impl Controller {
         self.tracker.events.emit(|| events::Event::Reload {
             notes: notes.clone(),
         });
-        Ok(notes)
+        notes
     }
 }
 
