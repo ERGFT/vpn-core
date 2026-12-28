@@ -152,7 +152,7 @@ impl Cache {
             }
         }
         // Очередь порядка не должна расти без предела из-за перезаписей.
-        if order.len() > self.cap * 4 {
+        if order.len() > self.cap.saturating_mul(4) {
             order.retain(|(k, at)| map.get(k).is_some_and(|e| e.stored == *at));
         }
         order.push_back((key.clone(), now));
