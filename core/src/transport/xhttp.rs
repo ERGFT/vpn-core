@@ -628,7 +628,10 @@ mod h3c {
     use crate::transport::quic;
     use crate::transport::tcp_tls::resolve_server;
 
-    pub(crate) type Send3 = h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>;
+    type RequestSender = h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>;
+    // Local adapter for the shared pool. The driver stays with the XHTTP session.
+    #[derive(Clone)]
+    pub(super) struct Send3(RequestSender);
     type Stream3 = h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>;
     type SendHalf = h3::client::RequestStream<h3_quinn::SendStream<Bytes>, Bytes>;
     type RecvHalf = h3::client::RequestStream<h3_quinn::RecvStream, Bytes>;
@@ -684,7 +687,7 @@ mod h3c {
                 tracing::debug!(error = %e, "xhttp: HTTP/3-соединение завершилось");
                 drop(ep);
             });
-            return Ok((send, fut));
+            return Ok((Send3(send), fut));
         }
         Err(last.unwrap_or_else(|| Error::Protocol("xhttp: нет адресов сервера".into())))
     }
@@ -705,7 +708,7 @@ mod h3c {
         shared: Arc<Shared>,
     ) -> Result<()> {
         let lease = acquire(cfg, st).await?;
-        let mut send = lease.request();
+        let Send3(mut send) = lease.request();
         let req = h2c::request(st, "GET", &st.url_path(Some(session), None), false, None)?;
         let mut stream: Stream3 = send
             .send_request(req)
@@ -733,7 +736,7 @@ mod h3c {
             .download
             .as_deref()
             .is_some_and(|download| download.cfg.pool_key() != cfg.pool_key());
-        let mut send = if split_download {
+        let Send3(mut send) = if split_download {
             lease.sender()
         } else {
             lease.request()
@@ -872,7 +875,7 @@ mod h3c {
     }
 
     async fn packet_uploader(
-        mut send: Send3,
+        mut send: RequestSender,
         st: Arc<XhttpSettings>,
         session: String,
         mut r: DuplexStream,
