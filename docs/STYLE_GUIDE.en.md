@@ -233,3 +233,7 @@ Before changing a document, identify its class and primary source of facts. In t
 Scale the review to the change: check the edited content and claims related to it. A typo fix alone does not require a full technical review of the document. Legacy documentation can be brought into conformance incrementally. However, do not treat a known material error as verified or leave it unrecorded just because fixing it is outside the current change. Record it for separate work.
 
 Record implementation defects separately. This standard does not authorize changes to code, public API/ABI, configuration formats, or protocol behavior for documentation purposes. Third-party files in `vendor/` are excluded unless the file is project-authored explanatory documentation.
+
+## Project diagrams
+
+After moving a module, check both language versions of the [map](PROJECT_MAP.en.md) and the paths in `project-map.html`. Distinguish Cargo dependencies, traffic paths and control operations. Tie historical reports to their original commits.

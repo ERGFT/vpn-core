@@ -2,6 +2,8 @@
 
 [Русский](TUN.md) | **English**
 
+See the [project map](PROJECT_MAP.en.md) for the packet path and sources. When supplying `tun_fd`, the host creates the interface and manages routes. Restart to change TUN inbound settings.
+
 The `tun` inbound routes IP traffic through a virtual interface; the core
 forwards TCP and UDP connections. Set it in the [config file](CONFIG.en.md),
 usually together with [DNS](DNS.en.md).

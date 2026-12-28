@@ -6,6 +6,8 @@ The terms below define editorial usage in project documentation. Definitions set
 
 | RU | EN | Definition and source |
 |---|---|---|
+| Поколение конфигурации | Configuration generation | Router, outbounds and DNS prepared for one configuration update. [Lifecycle](ARCHITECTURE.en.md) |
+| Смена сети | Network change | Host signal that retires network resources while retaining the configuration. [DNS](DNS.en.md) |
 | Ядро | Core | The `reality-core` library component that implements the project's network logic [Architecture](ARCHITECTURE.en.md). |
 | CLI-клиент | CLI client | The `reality-client` executable that uses the core and provides a command-line interface [CLI](CLI.en.md). |
 | Встраивающее приложение | Host application | An application that links the library through its public interface and owns its UI and system integration [Library](LIBRARY.en.md). |

@@ -4,6 +4,8 @@
 
 How the project is tested, the comparison with Xray-core, memory and speed measurements.
 
+**Post-migration checks.** The `app_api` suite covers a busy port during reload, survival of established TCP sessions and shutdown during a SOCKS greeting. `app_dns` exercises resolvers. A mobile SDK build does not demonstrate VPN operation on a device.
+
 ## Testing
 
 One command — everything available on this machine:

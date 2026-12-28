@@ -7,6 +7,8 @@ and first run. This is the detailed reference.
 
 **[Project map](PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
 
+[Post-migration review](MIGRATION_REVIEW.en.md) · fixes and verification limits.
+
 ## Using
 
 | Page | About |

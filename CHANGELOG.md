@@ -8,6 +8,12 @@
 
 ## [Не выпущено]
 
+### После миграции
+- При остановке завершаются незаконченные сеансы SOCKS и клиенты API.
+- Кеш DNS различает регистр тегов серверов. Пул HTTP учитывает содержимое корневых сертификатов.
+- Отмена фонового разрешения адреса освобождает место для повтора. Ядро удаляет пустые пулы при росте реестра.
+- Добавлена [карта проекта](docs/PROJECT_MAP.md).
+
 ## [0.2.0] - 2026-12-28
 
 ### Модульная архитектура и сеть
@@ -281,6 +287,12 @@ and the project follows [SemVer](https://semver.org/). The detailed
 stage-by-stage decision history is in [PLAN.md](PLAN.md) (in Russian).
 
 ## [Unreleased]
+
+### After migration
+- Shutdown cancels pending SOCKS sessions and API clients.
+- DNS caching preserves the case of server tags. HTTP pools use the contents of configured trust stores.
+- Cancelled address refreshes release their slots. Registry growth triggers removal of inactive pools.
+- Added a [project map](docs/PROJECT_MAP.en.md).
 
 ## [0.2.0] - 2026-12-28
 

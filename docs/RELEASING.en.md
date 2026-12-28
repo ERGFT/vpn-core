@@ -4,6 +4,8 @@
 
 Publish a stable tag only after checking the builds and artifacts.
 
+Compare the commit SHA for CI, the manual build and the tag. If `main` advances before publication, rerun preflight on its new head. The tag workflow rebuilds the files. Investigate checksum differences per artifact.
+
 ## Preflight build without publishing
 
 1. Merge the planned PRs and wait for green CI on `main`.

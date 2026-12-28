@@ -40,6 +40,8 @@ Contents:
 
 ---
 
+[Post-migration review](MIGRATION_REVIEW.en.md) · fixes and verification limits.
+
 ## 1. What this is and which rules it follows
 
 A VPN client core in Rust. It accepts traffic from programs (SOCKS5, HTTP
@@ -859,7 +861,7 @@ current member.
 
 ## 12. DNS
 
-`app/dns/` (`mod.rs`, `upstream.rs`, `cache.rs`, `fakeip.rs`); the inbound
+`app/dns/` (`mod.rs`, `policy.rs`, `upstream.rs`, `cache.rs`, `fakeip.rs`); the inbound
 is `app/dns_in.rs`.
 
 Users of the DNS module:
@@ -1161,7 +1163,7 @@ passed in CI with PR #204.
 
 ### 14.7. SIP022 / Shadowsocks 2022 — separate profile
 
-A separate branch enables the official crate's `aead-cipher-2022`
+The workspace enables the official crate's `aead-cipher-2022`
 feature, and the validator allows only SIP022's two required methods:
 `2022-blake3-aes-128-gcm` and `2022-blake3-aes-256-gcm`. `ServerConfig`
 validates the base64 PSK and exact key length; classic AEAD passwords still
@@ -1172,7 +1174,7 @@ replays with a fixed-size window; it remembers the current and previous server
 sessions for at least 60 seconds. Unit and Xray TCP/UDP echo tests cover both
 methods, including concurrent identical UDP datagrams. On head `2c0d14e`, full
 CI passed; the Linux job confirmed 28 Xray interop tests, including SIP022
-TCP/UDP. The branch is not in `main` until CI for the target PR passes.
+TCP/UDP. PR #206 merged the work into `main`.
 
 ## 15. REALITY and TLS fingerprints
 

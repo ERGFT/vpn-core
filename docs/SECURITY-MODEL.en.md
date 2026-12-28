@@ -4,6 +4,8 @@
 
 Which security properties the client provides, the conditions under which they hold, and the remaining threats. How to report a vulnerability — [SECURITY.md](../SECURITY.md).
 
+**Sharing boundaries.** HTTP pools account for the contents of custom trust stores. An empty custom store differs from the built-in roots. A network change retires old pools. Server-address caching and HTTP pools are process-wide.
+
 ## Security
 
 The history and scope of the internal review are documented in [PLAN.en.md, “Security audit (2026-09-26)”](../PLAN.en.md#security-audit-2026-09-26).

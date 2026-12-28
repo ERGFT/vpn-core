@@ -12,6 +12,8 @@ in [README.en.md](README.en.md).
 
 | Path | Purpose |
 |---|---|
+| `crates/net/`, `crates/errors/` | network contracts and shared errors |
+| `crates/relay/`, `crates/transport/` | stream relay, HTTP pool, fragmentation and TLS record boundaries |
 | `core/` | Rust `reality-core` library: inbounds, routing, DNS, TUN, VLESS/Trojan/Hysteria 2 proxy outbounds, transports, and REALITY |
 | `bin/client/` | `reality-client`: CLI, core startup, Windows service, and system proxy |
 | `bin/fpcheck/` | utility for capturing and analyzing JA3/JA4 ClientHellos |
@@ -30,20 +32,21 @@ in [README.en.md](README.en.md).
 | `app/config/` | configuration model and parsers for native files, links, and supported subsets of sing-box/Xray formats |
 | `app/access.rs` | allowed IP/network lists and temporary blocks after authentication failures |
 | `app/dns_in.rs`, `app/dns/` | UDP/TCP DNS inbound, upstream servers, cache, and fake-IP |
-| `app/rules.rs`, `app/ruleset.rs`, `app/geo.rs` | routing predicates, local rule sets, and geosite/geoip databases |
+| `app/rules.rs`, `app/matchers.rs`, `app/ruleset.rs`, `app/geo.rs` | routing predicates, local rule sets, and geosite/geoip databases |
 | `app/sniff.rs`, `app/sniff_quic.rs` | domain detection from supported TCP protocols and QUIC Initial packets |
-| `app/group.rs`, `app/subscription.rs`, `app/http_client.rs` | outbound groups, subscription updates, and HTTP requests for subscriptions/node checks |
-| `app/stats.rs`, `app/events.rs` | connection and traffic tracking, plus the API event bus |
+| `app/group.rs`, `app/subscription.rs`, `app/subscription/schedule.rs`, `app/http_client.rs` | outbound groups, subscription updates, and HTTP requests for subscriptions/node checks |
+| `app/stats.rs`, `app/stats/view.rs`, `app/events.rs` | connection and traffic tracking, plus the API event bus |
 | `app/api.rs`, `app/clash.rs` | local control/observation API and selected Clash-compatible API responses |
 | `app/socks_out.rs`, `app/http_connect_out.rs` | SOCKS5 and HTTP CONNECT TCP outbounds, including `detour` chains |
-| `app/vless_out.rs`, `app/trojan_out.rs`, `app/outbound.rs` | proxy outbound construction and shared TCP/UDP interfaces |
-| `app/tun/` | TUN flows, routes, UDP, and the platform WFP implementation |
+| `app/outbound_factory.rs`, `app/vless_out.rs`, `app/trojan_out.rs`, `app/outbound.rs` | proxy outbound construction and shared TCP/UDP interfaces |
+| `app/tun/mod.rs`, `app/tun/host.rs`, `app/tun/route/`, `app/tun/wfp.rs` | TUN flows, routes, UDP, and the platform WFP implementation |
+| `app/hysteria2_out.rs`, `hysteria2_socket.rs`, `app/shadowsocks_out.rs` | protocol outbounds and socket adapters |
 | `connection_owner.rs` | trusted connection-owner metadata supplied by the host app |
 | `vless/`, `trojan.rs` | VLESS/Trojan link and protocol formats, Vision, UDP, XUDP, and Mux.Cool |
 | `transport/` | protocol-independent `TransportConfig`; TCP/TLS/REALITY, WebSocket, gRPC, HTTPUpgrade, XHTTP, QUIC/DoQ/HTTP/3, HTTP/2 pools, fragmentation, and browser imitation |
 | `reality/`, `fingerprint/` | REALITY handshake and verification; ClientHello profiles, capture, JA3/JA4 |
 | `socks5/`, `relay.rs`, `http1.rs` | protocol framing, bidirectional relay, and HTTP/1.1 response parsing |
-| `net_protect.rs`, `hostname.rs`, `fsutil.rs`, `redact.rs` | bypassing TUN for the core's own sockets and shared networking/file helpers with secret redaction |
+| `net_protect.rs`, `net_protect/windows.rs`, `hostname.rs`, `fsutil.rs`, `redact.rs` | bypassing TUN for the core's own sockets and shared networking/file helpers with secret redaction |
 
 ## Checks and integration
 

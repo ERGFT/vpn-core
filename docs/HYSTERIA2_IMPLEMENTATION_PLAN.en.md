@@ -8,6 +8,8 @@ TCP/UDP recovery after the signal. A real operating-system interface transition
 and production readiness remain unverified.
 **Scope:** client proxy outbound in the existing core only.
 
+**After modularization.** The [Hysteria 2 adapter](../core/src/hysteria2_socket.rs) owns BBR selection, port hopping and Salamander. Shared sockets live in [QUIC](../core/src/transport/quic.rs). The integration history follows.
+
 ## Architectural decision
 
 Hysteria 2 is a QUIC protocol with TCP streams and UDP datagrams. It fits the current `Outbound` contract: `connect()` opens a TCP destination stream and `udp()` returns a `UdpSession` association. A dedicated `Hysteria2Outbound` should own a shared QUIC endpoint/connection and its HTTP/3 control/auth state. Do not create another router or a dynamic registry.

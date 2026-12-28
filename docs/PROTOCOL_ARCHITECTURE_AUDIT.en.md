@@ -4,6 +4,8 @@
 **Purpose:** baseline technical report for the multi-protocol client roadmap.\
 **Scope:** client core only; server implementation and GUI are out of scope.
 
+See the [project map](PROJECT_MAP.en.md) for current module boundaries. The findings below describe the original snapshot.
+
 ## Conclusion
 
 The project already has a suitable foundation for proxy protocols: the router depends on the `Outbound` object interface, TCP is a stream, and UDP is a `UdpSession`. A new extension system or router rewrite is unnecessary. Hysteria 2 can use this model after QUIC connection management, UDP sessions, shutdown, and network-change behavior are verified.

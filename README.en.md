@@ -17,6 +17,8 @@ lifecycle integration; see the [C ABI guide](docs/LIBRARY.en.md).
 
 **[Project map](docs/PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
 
+[Version 0.2.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.2.0) separates shared modules and changes reload handling. See [subsequent fixes](docs/MIGRATION_REVIEW.en.md) for changes after the tag.
+
 ## Choose your path
 
 | Your goal | Start here |

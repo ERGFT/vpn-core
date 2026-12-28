@@ -45,6 +45,7 @@ scripts/ci.sh           # все дополнительные проверки, 
   ссылки, подписки, Mux, XUDP) — с целью фаззинга в `fuzz/`
   (`cargo +nightly fuzz run -O <цель>`; CI гоняет их каждую ночь,
   `.github/workflows/fuzz.yml`).
+- При переносе файлов обновите [карту модулей](docs/PROJECT_MAP.md), её английскую версию и пути в `docs/project-map.html`. Проверьте ссылки командой `python scripts/check_doc_links.py`.
 - Меняется то, что видит пользователь, — обновите `README.md` и
   `README.en.md`, нужную страницу в `docs/` и допишите строку в
   `CHANGELOG.md` (раздел «Не выпущено»). Где что: README — что доступно

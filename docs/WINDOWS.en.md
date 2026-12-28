@@ -7,6 +7,8 @@ no `std::os::unix`, `libc`, `/proc`). The only part of the project that runs
 on Linux only is the auxiliary memory sampler `bench/src/bin/memwatch.rs`
 (it reads `/proc`); it does not affect the client build.
 
+**If a DNS listener fails to start**, check both TCP and UDP on the requested port. With `listen_port: 0` the core retries automatic port selection on a conflict. With an explicit port a failed bind returns an error and reload keeps the previous configuration.
+
 ## 0. The prebuilt .exe and how it was tested
 
 In the Linux development environment the Windows version is cross-compiled

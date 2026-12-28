@@ -40,6 +40,8 @@ TUN может дополнить Metadata доверенным UID через `
 
 ---
 
+[Проверка после миграции](MIGRATION_REVIEW.md) · исправления и границы проверки.
+
 ## 1. Что это и какие правила соблюдаются
 
 Ядро VPN-клиента на Rust: принимает трафик программ (SOCKS5, HTTP-прокси,
@@ -814,7 +816,7 @@ SOCKS5 задаётся отдельным sing-box выходом `type: "socks
 
 ## 12. DNS
 
-`app/dns/` (`mod.rs`, `upstream.rs`, `cache.rs`, `fakeip.rs`), вход —
+`app/dns/` (`mod.rs`, `policy.rs`, `upstream.rs`, `cache.rs`, `fakeip.rs`), вход —
 `app/dns_in.rs`.
 
 Кто пользуется DNS-модулем:
@@ -1103,7 +1105,7 @@ Shadowsocks пока отклоняются. Старые stream ciphers и Shad
 
 ### 14.7. SIP022 / Shadowsocks 2022 — отдельный профиль
 
-В отдельной ветке включён feature `aead-cipher-2022` официального
+В основном дереве включена возможность `aead-cipher-2022` официального
 crate, а validator разрешает только два обязательных метода SIP022:
 `2022-blake3-aes-128-gcm` и `2022-blake3-aes-256-gcm`. `ServerConfig`
 проверяет base64 PSK и точную длину ключа; пароли classic AEAD по-прежнему
@@ -1114,7 +1116,7 @@ ID и монотонные packet IDs, проверяет client/server session 
 session не менее 60 секунд. Добавлены unit и Xray TCP/UDP echo tests для обоих
 методов, включая параллельные одинаковые UDP-датаграммы. На head `2c0d14e`
 полный CI прошёл; Linux job подтвердил 28 Xray interop тестов, в том числе
-SIP022 TCP/UDP. Ветка ещё не включена в `main` до прохождения CI целевого PR.
+SIP022 TCP/UDP. Изменения вошли в `main` через PR #206.
 
 ## 15. REALITY и TLS-отпечатки
 

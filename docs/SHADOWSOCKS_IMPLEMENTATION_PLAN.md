@@ -45,7 +45,7 @@ salts/chunks и UDP session/packet IDs со sliding-window replay protection.
 Криптографию и протокольный codec не дублируем в ядре: используем клиентские
 TCP/UDP пути этого crate.
 
-В отдельной ветке от классического outbound реализованы методы
+В PR #206 добавлены методы
 `2022-blake3-aes-128-gcm` и `2022-blake3-aes-256-gcm`. Включён AEAD-2022
 feature официального `shadowsocks-rust`; добавлены раздельная allowlist
 методов, валидация PSK через `ServerConfig` и покрытие URI/factory/import

@@ -4,6 +4,8 @@
 
 All `reality-client` options for running with a single link, and autostart setup. For several servers and rules — the [config file](CONFIG.en.md).
 
+The `--check` command does not reserve ports. If validation succeeds but startup fails, check each listener address and port. DNS needs the same port number available for both TCP and UDP.
+
 ## Configuration and validation
 
 Use `-c` as the short form of `--config` when specifying a configuration file.

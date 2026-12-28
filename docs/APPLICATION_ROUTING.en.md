@@ -27,6 +27,8 @@ direct regardless of the app. Referenced outbounds must exist. The client sets
 rule order: an application rule before a site rule takes precedence. Fake-IP
 recovery happens before routing.
 
+The host adapter in `app/tun/host.rs` performs owner lookups. Reloaded rules apply to new flows. Established TCP connections retain their UID and selected outbound.
+
 ## Trusted metadata
 
 Before starting, install `rc_set_connection_owner(callback, user)` or Rust
