@@ -57,9 +57,24 @@ struct Upstream {
 
 /// UDP + TCP DNS-сервер на одном порту; на всё отвечает адресом `ip`.
 async fn upstream(ip: Ipv4Addr) -> Upstream {
-    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = tcp.local_addr().unwrap();
-    let udp = UdpSocket::bind(addr).await.unwrap();
+    let mut retries = 31;
+    let (tcp, udp, addr) = loop {
+        let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp.local_addr().unwrap();
+        match UdpSocket::bind(addr).await {
+            Ok(udp) => break (tcp, udp, addr),
+            Err(e)
+                if retries > 0
+                    && matches!(
+                        e.kind(),
+                        std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied
+                    ) =>
+            {
+                retries -= 1;
+            }
+            Err(e) => panic!("DNS test server UDP bind {addr}: {e}"),
+        }
+    };
     let queries = Arc::new(AtomicUsize::new(0));
     let q2 = queries.clone();
     tokio::spawn(async move {
