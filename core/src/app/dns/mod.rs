@@ -475,21 +475,25 @@ impl Dns {
 
     /// Сохранять таблицу fake-IP раз в полминуты (если менялась).
     pub fn spawn_persistence(self: &Arc<Self>) {
-        if self.fakeip.is_none() {
-            return;
-        }
+        let _ = self.persistence_task();
+    }
+    pub(super) fn persistence_task(self: &Arc<Self>) -> Option<tokio::task::AbortHandle> {
+        self.fakeip.as_ref()?;
         let weak = Arc::downgrade(self);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(30)).await;
-                let Some(dns) = weak.upgrade() else { break };
-                if let Some(f) = &dns.fakeip {
-                    if let Err(e) = f.save() {
-                        tracing::warn!(error = %e, "fake-IP: таблица не сохранена");
+        Some(
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                    let Some(dns) = weak.upgrade() else { break };
+                    if let Some(f) = &dns.fakeip {
+                        if let Err(e) = f.save() {
+                            tracing::warn!(error = %e, "fake-IP: таблица не сохранена");
+                        }
                     }
                 }
-            }
-        });
+            })
+            .abort_handle(),
+        )
     }
 
     /// Сохранить таблицу fake-IP сейчас (при выходе).

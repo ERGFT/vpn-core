@@ -90,6 +90,12 @@ impl AbortOnDrop {
         self.0.push(h.clone());
     }
 
+    fn stop(&mut self) {
+        for handle in self.0.drain(..) {
+            handle.abort();
+        }
+    }
+
     fn disarm(&mut self) {
         self.0.clear();
     }
@@ -97,9 +103,7 @@ impl AbortOnDrop {
 
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
-        for h in &self.0 {
-            h.abort();
-        }
+        self.stop();
     }
 }
 
@@ -182,14 +186,14 @@ struct Live {
     kind: InboundKind,
     addr: Option<SocketAddr>,
     sockets: Option<ListenerSockets>,
-    tasks: Vec<AbortHandle>,
+    tasks: AbortOnDrop,
 }
 
 struct State {
     config: Config,
     dns: Option<Arc<Dns>>,
     /// Проверки групп и обновление подписок.
-    core_tasks: Vec<AbortHandle>,
+    core_tasks: AbortOnDrop,
     inbounds: Vec<Live>,
 }
 
@@ -205,6 +209,7 @@ pub struct Controller {
     config_path: std::sync::RwLock<Option<std::path::PathBuf>>,
     /// Перечитывания — по одному.
     reload_lock: tokio::sync::Mutex<()>,
+    stopped: std::sync::Mutex<bool>,
     errors: mpsc::UnboundedSender<Error>,
 }
 
@@ -223,7 +228,7 @@ pub struct Running {
     #[allow(dead_code)]
     routes: Vec<tun::route::RouteGuard>,
     /// Задан резолвер для режима TUN — снять при остановке.
-    tun_resolver: bool,
+    _tun_resolver: TunResolverGuard,
 }
 
 impl Running {
@@ -315,6 +320,11 @@ impl Drop for Running {
     fn drop(&mut self) {
         // Сначала отменить активные соединения и остановить входы, потом
         // снять маршруты (поле routes уничтожится после этого метода).
+        *self
+            .ctl
+            .stopped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
         self.ctl.tracker.close_all();
         if let Some(a) = &self.api_task {
             a.abort();
@@ -326,18 +336,21 @@ impl Drop for Running {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for l in &mut st.inbounds {
             l.sockets.take();
-            for t in &l.tasks {
-                t.abort();
-            }
+            l.tasks.stop();
         }
-        for t in &st.core_tasks {
-            t.abort();
-        }
+        st.core_tasks.stop();
         // Таблица fake-IP переживает перезапуск.
         if let Some(d) = &st.dns {
             d.save();
         }
-        if self.tun_resolver {
+    }
+}
+
+#[derive(Default)]
+struct TunResolverGuard(bool);
+impl Drop for TunResolverGuard {
+    fn drop(&mut self) {
+        if self.0 {
             crate::transport::tcp_tls::set_tun_resolver(None);
         }
     }
@@ -1231,7 +1244,7 @@ fn start_listener(
         kind: i.kind,
         addr: Some(addr),
         sockets: Some(sockets),
-        tasks,
+        tasks: AbortOnDrop(tasks),
     }
 }
 
@@ -1241,18 +1254,18 @@ fn spawn_core(
     groups: &[Arc<Group>],
     subs: Vec<(Arc<Subscription>, bool)>,
     errors: &mpsc::UnboundedSender<Error>,
-) -> Vec<AbortHandle> {
-    if let Some(d) = dns {
-        d.spawn_persistence();
-    }
+) -> AbortOnDrop {
     let mut v = Vec::new();
+    if let Some(handle) = dns.and_then(Dns::persistence_task) {
+        v.push(handle);
+    }
     for g in groups {
         v.push(spawn_task(errors, Group::check_loop(Arc::downgrade(g))));
     }
     for (sub, loaded) in subs {
         v.push(spawn_task(errors, sub.run(loaded)));
     }
-    v
+    AbortOnDrop(v)
 }
 
 impl App {
@@ -1327,7 +1340,7 @@ impl App {
         let mut inbounds = Vec::new();
         let mut live = Vec::new();
         let mut routes = Vec::new();
-        let mut tun_resolver = false;
+        let mut tun_resolver = TunResolverGuard::default();
         let mut cleanup = AbortOnDrop(Vec::new());
         for i in built {
             if let InboundSvc::Tun(t) = &i.svc {
@@ -1419,7 +1432,7 @@ impl App {
                                 as futures_util::future::BoxFuture<'static, _>
                         },
                     )));
-                    tun_resolver = true;
+                    tun_resolver.0 = true;
                 }
                 inbounds.push((i.tag.clone(), i.kind, SocketAddr::from(([0, 0, 0, 0], 0))));
                 live.push(Live {
@@ -1428,14 +1441,12 @@ impl App {
                     kind: i.kind,
                     addr: None,
                     sockets: None,
-                    tasks: vec![task],
+                    tasks: AbortOnDrop(vec![task]),
                 });
                 continue;
             }
             let l = start_listener(bind_listener(i, None).await?, &routers, &errors_tx);
-            for t in &l.tasks {
-                cleanup.watch(t);
-            }
+
             #[allow(
                 clippy::expect_used,
                 reason = "инвариант: у сетевого входа адрес есть всегда"
@@ -1446,9 +1457,7 @@ impl App {
             live.push(l);
         }
         let core_tasks = spawn_core(dns.as_ref(), &groups, subs.clone(), &errors_tx);
-        for t in &core_tasks {
-            cleanup.watch(t);
-        }
+
         let ctl = Arc::new(Controller {
             routers,
             tracker: tracker.clone(),
@@ -1463,6 +1472,7 @@ impl App {
             subs: std::sync::RwLock::new(subs.into_iter().map(|(s, _)| s).collect()),
             config_path: std::sync::RwLock::new(None),
             reload_lock: tokio::sync::Mutex::new(()),
+            stopped: std::sync::Mutex::new(false),
             errors: errors_tx.clone(),
         });
         let (api_addr, api_task) = match api {
@@ -1492,7 +1502,7 @@ impl App {
             terminal_error: None,
             api_task,
             routes,
-            tun_resolver,
+            _tun_resolver: tun_resolver,
         })
     }
 }
@@ -1623,6 +1633,14 @@ impl Controller {
     pub async fn reload(&self, new: Config) -> Result<Vec<String>> {
         let _one = self.reload_lock.lock().await;
         let plan = self.prepare_reload(new).await?;
+        // Drop and publication must not race, even with a retained API handle.
+        let stopped = self
+            .stopped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *stopped {
+            return Err(Error::Config("controller stopped".into()));
+        }
         Ok(self.publish_reload(plan))
     }
 
@@ -1750,20 +1768,11 @@ impl Controller {
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            for t in std::mem::replace(&mut st.core_tasks, core_tasks) {
-                t.abort();
-            }
+            st.core_tasks = core_tasks;
             st.dns = dns;
             st.config = new;
-            st.inbounds.retain(|l| {
-                if l.kind == InboundKind::Tun || keys.contains(&l.key) {
-                    return true;
-                }
-                for t in &l.tasks {
-                    t.abort();
-                }
-                false
-            });
+            st.inbounds
+                .retain(|l| l.kind == InboundKind::Tun || keys.contains(&l.key));
             st.inbounds.extend(
                 listeners
                     .into_iter()
@@ -1776,7 +1785,12 @@ impl Controller {
             for g in &groups {
                 hosts.extend(g.members().iter().filter_map(|m| m.out.server()));
             }
-            tokio::spawn(pre_resolve(hosts));
+            self.state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .core_tasks
+                .0
+                .push(tokio::spawn(pre_resolve(hosts)).abort_handle());
         }
         tracing::info!(notes = notes.len(), "настройки перечитаны");
         self.tracker.events.emit(|| events::Event::Reload {
