@@ -44,12 +44,11 @@ Contents:
 
 ## 1. What this is and which rules it follows
 
-A VPN client core in Rust. It accepts traffic from programs (SOCKS5, HTTP
-proxy, DNS server, TUN), decides by rules where to send it, and sends it:
-to a VLESS or Trojan server (with REALITY/TLS, over tcp, ws, grpc,
-httpupgrade, xhttp), directly, or nowhere. The GUI client is a separate
-project; the core is the `reality-core` library plus the `reality-client`
-program on top of it.
+The `reality-core` library accepts traffic via SOCKS5, HTTP, DNS and TUN. The router selects a proxy, direct connection or block action. The `reality-client` CLI uses the library. The graphical client lives in a separate project.
+
+<!-- generated:outbounds -->
+The [proxy factory](../core/src/app/outbound_factory.rs) constructs outbounds for VLESS, Trojan, Hysteria 2, Shadowsocks, SOCKS5, HTTP CONNECT. See [features](FEATURES.en.md) for experimental status and tested combinations.
+<!-- /generated:outbounds -->
 
 Rules that run through the whole code base:
 
@@ -1614,35 +1613,37 @@ for protocol changes (see [CONTRIBUTING](../CONTRIBUTING.md)).
 
 ## 23. Limits and timeouts
 
-| What | Value | Where |
+<!-- generated:limits -->
+| What | Value | Source |
 |---|---|---|
-| Relay buffer | 17 KiB per direction | `relay.rs` |
-| Connection idle | 300 s; 30 s after one side's EOF | `relay.rs` |
-| UDP session idle | 120 s | `outbound.rs` |
-| SOCKS5/HTTP greeting | 10 s | `proxy_in.rs` |
-| Connections per inbound | 512 (`max_conns`); TUN — 4096 | `proxy_in.rs`, `tun/mod.rs` |
-| UDP sessions per association | 256 | `proxy_in.rs` |
-| Sniffing | 300 ms, 16 KiB; QUIC — up to 8 datagrams | `sniff.rs`, `sniff_quic.rs` |
-| Connecting across address candidates | 10 s total; start another after 250 ms; at most 2 concurrent and 8 addresses | `tcp_tls.rs` |
-| TLS/REALITY handshake | 15 s | `tcp_tls.rs` |
-| Opening a VLESS session in total | 30 s | `vless_out.rs` |
-| `direct` in total | 30 s | `outbound.rs` |
-| Server address cache | 120 s fresh, up to 1 h if DNS is down | `tcp_tls.rs` |
-| VLESS UDP (stream per destination) | 256 destinations, 4 MiB queued | `vless_out.rs` |
-| Mux.Cool | `concurrency` at once, 128 per stream, 16 s without connections | `vless/mux.rs` |
-| Group members per connection | 3 attempts | `group.rs` |
-| Concurrent group checks | 8 | `group.rs` |
-| DNS query in total | 10 s | `dns/mod.rs` |
-| DNS UDP / TCP-DoT-DoH | 2.5 s per attempt / 8 s | `dns/upstream.rs` |
-| DNS cache | 4096 entries, TTL ≤ 1 h, negative ≤ 60 s | `dns/cache.rs` |
-| DNS inbound | 256 concurrent queries, TCP 30 s | `dns_in.rs` |
-| Subscription | 4 MiB, 30 s, every 12 h ±10 % | `subscription.rs` |
-| Wrong passwords | 5 in a row → 60 s, growing to 1 h | `access.rs` |
-| API | 32 connections, 16 streams, 16 KiB headers, 1 MiB body, 60 s | `api.rs` |
-| Latency test via the API | 5 s by default, at most 30 s; a group — up to 8 members at once | `api.rs`, `clash.rs` |
-| Connection tracking | 65,536 | `stats.rs` |
-| Event bus | 1024 events per listener | `events.rs` |
-| TUN | 256 KiB TCP window, 4096-packet queues | `tun/mod.rs` |
+| Relay buffer | 17 KiB per direction | [`crates/relay/src/lib.rs`](../crates/relay/src/lib.rs) |
+| Connection idle | 300 s; 30 s after one side's EOF | [`crates/relay/src/lib.rs`](../crates/relay/src/lib.rs) |
+| UDP session idle | 120 s | [`outbound.rs`](../core/src/app/outbound.rs) |
+| SOCKS5/HTTP greeting | 10 s | [`proxy_in.rs`](../core/src/app/proxy_in.rs) |
+| Connections per inbound | 512 (`max_conns`); TUN — 4096 | [`mod.rs`](../core/src/app/mod.rs), [`tun/mod.rs`](../core/src/app/tun/mod.rs) |
+| UDP sessions per association | 256 | [`proxy_in.rs`](../core/src/app/proxy_in.rs) |
+| Sniffing | 300 ms, 16 KiB; QUIC — up to 8 datagrams | [`sniff.rs`](../core/src/app/sniff.rs), [`sniff_quic.rs`](../core/src/app/sniff_quic.rs) |
+| Connecting across address candidates | 10 s total; start another after 250 ms; at most 2 concurrent and 8 addresses | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| TLS/REALITY handshake | 15 s | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| Opening a VLESS session in total | 30 s | [`vless_out.rs`](../core/src/app/vless_out.rs) |
+| `direct` in total | 30 s | [`outbound/direct.rs`](../core/src/app/outbound/direct.rs) |
+| Server address cache | 120 s fresh, up to 1 h if DNS is down | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| VLESS UDP (stream per destination) | 256 destinations, 4 MiB queued | [`vless_out.rs`](../core/src/app/vless_out.rs) |
+| Mux.Cool | `concurrency` at once, 128 per stream, 16 s without connections | [`vless/mux.rs`](../core/src/vless/mux.rs) |
+| Group members per connection | 3 attempts | [`group.rs`](../core/src/app/group.rs) |
+| Concurrent group checks | 8 | [`group.rs`](../core/src/app/group.rs) |
+| DNS query in total | 10 s | [`dns/mod.rs`](../core/src/app/dns/mod.rs) |
+| DNS UDP / TCP-DoT-DoH | 2.5 s per attempt / 8 s | [`dns/upstream.rs`](../core/src/app/dns/upstream.rs) |
+| DNS cache | 4096 entries, TTL ≤ 1 h, negative ≤ 60 s | [`dns/mod.rs`](../core/src/app/dns/mod.rs), [`dns/cache.rs`](../core/src/app/dns/cache.rs) |
+| DNS inbound | 256 concurrent queries, TCP 30 s | [`dns_in.rs`](../core/src/app/dns_in.rs) |
+| Subscription | 4 MiB, 30 s, every 12 h ±10 % | [`subscription.rs`](../core/src/app/subscription.rs), [`subscription/schedule.rs`](../core/src/app/subscription/schedule.rs) |
+| Wrong passwords | 5 in a row → 60 s, growing to 1 h | [`access.rs`](../core/src/app/access.rs) |
+| API | 32 connections, 16 streams, 16 KiB headers, 1 MiB body, 60 s | [`api.rs`](../core/src/app/api.rs) |
+| Latency test via the API | 5 s by default, at most 30 s; a group — up to 8 members at once | [`api.rs`](../core/src/app/api.rs), [`clash.rs`](../core/src/app/clash.rs) |
+| Connection tracking | 65536 | [`stats.rs`](../core/src/app/stats.rs) |
+| Event bus | 1024 events per listener | [`events.rs`](../core/src/app/events.rs) |
+| TUN | 256 KiB TCP window, 4096-packet queues | [`tun/mod.rs`](../core/src/app/tun/mod.rs) |
+<!-- /generated:limits -->
 
 ### Embedding with external TUN
 

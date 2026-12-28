@@ -9,6 +9,7 @@ import tomllib
 
 from doc_inventory import ROOT
 import doc_graph
+import doc_facts
 
 
 def read(name):
@@ -77,7 +78,11 @@ def outputs():
                     ("PROJECT_MAP", "map", doc_graph.markdown(data, lines, en))]
         for topic, key, value in sections:
             name = f"docs/{topic}{suffix}.md"
-            yield name, region(read(name), key, value)
+            text = region(read(name), key, value)
+            if topic == "ARCHITECTURE":
+                text = region(text, "limits", doc_facts.limits(en))
+                text = region(text, "outbounds", doc_facts.outbounds(en))
+            yield name, text
 
 
 def sync(write=False):

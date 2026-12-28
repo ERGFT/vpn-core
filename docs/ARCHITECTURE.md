@@ -44,12 +44,11 @@ TUN может дополнить Metadata доверенным UID через `
 
 ## 1. Что это и какие правила соблюдаются
 
-Ядро VPN-клиента на Rust: принимает трафик программ (SOCKS5, HTTP-прокси,
-DNS-сервер, TUN), решает по правилам, куда его отправить, и отправляет —
-на сервер VLESS или Trojan (с REALITY/TLS, через tcp, ws, grpc,
-httpupgrade, xhttp), напрямую или никуда. Сам графический клиент — в
-другом проекте; ядро — библиотека `reality-core` и программа
-`reality-client` поверх неё.
+Ядро `reality-core` принимает трафик через SOCKS5, HTTP, DNS и TUN. Маршрутизатор выбирает выход, прямое соединение или блокировку. Консольная программа `reality-client` использует эту библиотеку. Графический клиент находится в отдельном проекте.
+
+<!-- generated:outbounds -->
+[Фабрика](../core/src/app/outbound_factory.rs) создаёт выходы для VLESS, Trojan, Hysteria 2, Shadowsocks, SOCKS5, HTTP CONNECT. Экспериментальные возможности и проверенные сочетания указаны в [матрице](FEATURES.md).
+<!-- /generated:outbounds -->
 
 Правила, которые проходят через весь код:
 
@@ -1527,35 +1526,37 @@ zashboard, этим не подтверждается.
 
 ## 23. Пределы и таймауты
 
-| Что | Значение | Где |
+<!-- generated:limits -->
+| Что | Значение | Источник |
 |---|---|---|
-| Буфер перекачки | 17 КиБ на направление | `relay.rs` |
-| Простой соединения | 300 с; после EOF одной стороны — 30 с | `relay.rs` |
-| Простой UDP-сессии | 120 с | `outbound.rs` |
-| Приветствие SOCKS5/HTTP | 10 с | `proxy_in.rs` |
-| Соединений на вход | 512 (`max_conns`); у TUN — 4096 | `proxy_in.rs`, `tun/mod.rs` |
-| UDP-сессий на ассоциацию | 256 | `proxy_in.rs` |
-| Sniffing | 300 мс, 16 КиБ; QUIC — до 8 датаграмм | `sniff.rs`, `sniff_quic.rs` |
-| Подключение к набору адресов | 10 с всего; новая попытка через 250 мс; максимум 2 одновременно и 8 адресов | `tcp_tls.rs` |
-| Рукопожатие TLS/REALITY | 15 с | `tcp_tls.rs` |
-| Открытие VLESS-сессии целиком | 30 с | `vless_out.rs` |
-| `direct` целиком | 30 с | `outbound.rs` |
-| Кеш адресов сервера | 120 с свежий, до 1 ч при недоступном DNS | `tcp_tls.rs` |
-| VLESS UDP (поток на назначение) | 256 назначений, 4 МиБ в очередях | `vless_out.rs` |
-| Mux.Cool | `concurrency` одновременно, 128 за поток, 16 с без соединений | `vless/mux.rs` |
-| Участников на соединение в группе | 3 попытки | `group.rs` |
-| Проверок групп одновременно | 8 | `group.rs` |
-| DNS-запрос целиком | 10 с | `dns/mod.rs` |
-| DNS UDP / TCP-DoT-DoH | 2,5 с на попытку / 8 с | `dns/upstream.rs` |
-| DNS-кеш | 4096 записей, TTL ≤ 1 ч, отрицательные ≤ 60 с | `dns/cache.rs` |
-| DNS-вход | 256 запросов одновременно, TCP 30 с | `dns_in.rs` |
-| Подписка | 4 МиБ, 30 с, раз в 12 ч ±10 % | `subscription.rs` |
-| Неверные пароли | 5 подряд → 60 с, растёт до 1 ч | `access.rs` |
-| API | 32 соединения, 16 потоков, заголовки 16 КиБ, тело 1 МиБ, 60 с | `api.rs` |
-| Проверка задержки через API | 5 с по умолчанию, не больше 30 с; группа — до 8 участников одновременно | `api.rs`, `clash.rs` |
-| Учёт соединений | 65 536 | `stats.rs` |
-| Шина событий | 1024 события на слушателя | `events.rs` |
-| TUN | окно TCP 256 КиБ, очереди 4096 пакетов | `tun/mod.rs` |
+| Буфер перекачки | 17 КиБ на направление | [`crates/relay/src/lib.rs`](../crates/relay/src/lib.rs) |
+| Простой соединения | 300 с; после EOF одной стороны — 30 с | [`crates/relay/src/lib.rs`](../crates/relay/src/lib.rs) |
+| Простой UDP-сессии | 120 с | [`outbound.rs`](../core/src/app/outbound.rs) |
+| Приветствие SOCKS5/HTTP | 10 с | [`proxy_in.rs`](../core/src/app/proxy_in.rs) |
+| Соединений на вход | 512 (`max_conns`); у TUN — 4096 | [`mod.rs`](../core/src/app/mod.rs), [`tun/mod.rs`](../core/src/app/tun/mod.rs) |
+| UDP-сессий на ассоциацию | 256 | [`proxy_in.rs`](../core/src/app/proxy_in.rs) |
+| Sniffing | 300 мс, 16 КиБ; QUIC — до 8 датаграмм | [`sniff.rs`](../core/src/app/sniff.rs), [`sniff_quic.rs`](../core/src/app/sniff_quic.rs) |
+| Подключение к набору адресов | 10 с всего; новая попытка через 250 мс; максимум 2 одновременно и 8 адресов | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| Рукопожатие TLS/REALITY | 15 с | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| Открытие VLESS-сессии целиком | 30 с | [`vless_out.rs`](../core/src/app/vless_out.rs) |
+| `direct` целиком | 30 с | [`outbound/direct.rs`](../core/src/app/outbound/direct.rs) |
+| Кеш адресов сервера | 120 с свежий, до 1 ч при недоступном DNS | [`transport/tcp_tls.rs`](../core/src/transport/tcp_tls.rs) |
+| VLESS UDP (поток на назначение) | 256 назначений, 4 МиБ в очередях | [`vless_out.rs`](../core/src/app/vless_out.rs) |
+| Mux.Cool | `concurrency` одновременно, 128 за поток, 16 с без соединений | [`vless/mux.rs`](../core/src/vless/mux.rs) |
+| Участников на соединение в группе | 3 попытки | [`group.rs`](../core/src/app/group.rs) |
+| Проверок групп одновременно | 8 | [`group.rs`](../core/src/app/group.rs) |
+| DNS-запрос целиком | 10 с | [`dns/mod.rs`](../core/src/app/dns/mod.rs) |
+| DNS UDP / TCP-DoT-DoH | 2,5 с на попытку / 8 с | [`dns/upstream.rs`](../core/src/app/dns/upstream.rs) |
+| DNS-кеш | 4096 записей, TTL ≤ 1 ч, отрицательные ≤ 60 с | [`dns/mod.rs`](../core/src/app/dns/mod.rs), [`dns/cache.rs`](../core/src/app/dns/cache.rs) |
+| DNS-вход | 256 запросов одновременно, TCP 30 с | [`dns_in.rs`](../core/src/app/dns_in.rs) |
+| Подписка | 4 МиБ, 30 с, раз в 12 ч ±10 % | [`subscription.rs`](../core/src/app/subscription.rs), [`subscription/schedule.rs`](../core/src/app/subscription/schedule.rs) |
+| Неверные пароли | 5 подряд → 60 с, растёт до 1 ч | [`access.rs`](../core/src/app/access.rs) |
+| API | 32 соединения, 16 потоков, заголовки 16 КиБ, тело 1 МиБ, 60 с | [`api.rs`](../core/src/app/api.rs) |
+| Проверка задержки через API | 5 с по умолчанию, не больше 30 с; группа — до 8 участников одновременно | [`api.rs`](../core/src/app/api.rs), [`clash.rs`](../core/src/app/clash.rs) |
+| Учёт соединений | 65536 | [`stats.rs`](../core/src/app/stats.rs) |
+| Шина событий | 1024 события на слушателя | [`events.rs`](../core/src/app/events.rs) |
+| TUN | окно TCP 256 КиБ, очереди 4096 пакетов | [`tun/mod.rs`](../core/src/app/tun/mod.rs) |
+<!-- /generated:limits -->
 
 ### Встраивание с внешним TUN
 
