@@ -178,6 +178,31 @@ impl TransportConfig {
         Ok(())
     }
 
+    // A pooled connection can outlive its config. A new Arc can occupy
+    // the same address, so identify custom roots by their complete contents.
+    fn roots_id(&self) -> Option<String> {
+        use sha2::{Digest, Sha256};
+        let roots = self.ca_roots.as_ref()?;
+        let mut hash = Sha256::new();
+        for root in &roots.roots {
+            for field in [
+                Some(&root.subject),
+                Some(&root.subject_public_key_info),
+                root.name_constraints.as_ref(),
+            ] {
+                match field {
+                    Some(der) => {
+                        let bytes: &[u8] = der.as_ref();
+                        hash.update((bytes.len() as u64).to_be_bytes());
+                        hash.update(bytes);
+                    }
+                    None => hash.update(u64::MAX.to_be_bytes()),
+                }
+            }
+        }
+        Some(hex::encode(hash.finalize()))
+    }
+
     pub fn pool_key(&self) -> String {
         let mut params: Vec<(&String, &String)> = self.raw_params.iter().collect();
         params.sort();
@@ -189,7 +214,7 @@ impl TransportConfig {
             self.network,
             self.sni,
             params,
-            self.ca_roots.as_ref().map(std::sync::Arc::as_ptr),
+            self.roots_id(),
             self.fragment,
             self.browser,
         )
@@ -361,5 +386,17 @@ mod tests {
         assert!(!cfg.raw_params.contains_key("flow"));
         assert!(!cfg.raw_params.contains_key("encryption"));
         assert!(!format!("{cfg:?}").contains("credential"));
+
+        let mut custom = cfg.clone();
+        let mut roots = rustls::RootCertStore::empty();
+        custom.ca_roots = Some(std::sync::Arc::new(roots.clone()));
+        assert_ne!(custom.pool_key(), cfg.pool_key());
+        let empty = custom.pool_key();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().take(1).cloned());
+        custom.ca_roots = Some(std::sync::Arc::new(roots.clone()));
+        assert_ne!(custom.pool_key(), empty);
+        let same = custom.pool_key();
+        custom.ca_roots = Some(std::sync::Arc::new(roots));
+        assert_eq!(custom.pool_key(), same);
     }
 }
