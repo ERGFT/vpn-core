@@ -68,6 +68,12 @@ pub struct Dns {
 /// `dns`): DNS сам ходит к серверам через выходы.
 pub type DnsSlot = Arc<OnceLock<Arc<Dns>>>;
 
+// Cache folds the name to ASCII lowercase. Encode the case-sensitive
+// server tag so normalization and embedded separators cannot alias it.
+fn cache_key(tag: &str, name: &str) -> String {
+    format!("{}|{name}", hex::encode(tag))
+}
+
 fn normalize(name: &str) -> String {
     name.trim_end_matches('.').to_ascii_lowercase()
 }
@@ -367,7 +373,7 @@ impl Dns {
         name: &str,
         qtype: RecordType,
     ) -> Result<Message> {
-        let key = format!("{}|{name}", server.tag);
+        let key = cache_key(&server.tag, name);
         let network_generation = self.network_generation.load(Ordering::Acquire);
         let cache_generation = self.cache.as_ref().map(Cache::generation);
         if let Some(c) = &self.cache {
@@ -635,14 +641,20 @@ mod bootstrap_tests {
         dns.cache
             .as_ref()
             .unwrap()
-            .put(&format!("{BOOTSTRAP_DNS}|{name}"), RecordType::A, &answer);
+            .put(&cache_key(BOOTSTRAP_DNS, name), RecordType::A, &answer);
+        assert!(dns
+            .cache
+            .as_ref()
+            .unwrap()
+            .get(&cache_key("TRANSPORT-DNS", name), RecordType::A)
+            .is_none());
         let mut q6 = Message::query();
         q6.add_query(Query::query(
             Name::from_ascii("proxy.example.").unwrap(),
             RecordType::AAAA,
         ));
         dns.cache.as_ref().unwrap().put(
-            &format!("{BOOTSTRAP_DNS}|{name}"),
+            &cache_key(BOOTSTRAP_DNS, name),
             RecordType::AAAA,
             &reply(&q6, ResponseCode::NoError),
         );
@@ -657,7 +669,7 @@ mod bootstrap_tests {
             .cache
             .as_ref()
             .unwrap()
-            .get(&format!("{BOOTSTRAP_DNS}|{name}"), RecordType::A)
+            .get(&cache_key(BOOTSTRAP_DNS, name), RecordType::A)
             .is_none());
     }
 
