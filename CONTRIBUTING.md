@@ -45,7 +45,7 @@ scripts/ci.sh           # все дополнительные проверки, 
   ссылки, подписки, Mux, XUDP) — с целью фаззинга в `fuzz/`
   (`cargo +nightly fuzz run -O <цель>`; CI гоняет их каждую ночь,
   `.github/workflows/fuzz.yml`).
-- При переносе файлов обновите [карту модулей](docs/PROJECT_MAP.md), её английскую версию и пути в `docs/project-map.html`. Проверьте ссылки командой `python scripts/check_doc_links.py`.
+- При переносе файлов обновите [карту модулей](docs/PROJECT_MAP.md), её английскую версию и пути в `docs/project-map.html`. Список руководств и исторических записей выдаёт `python scripts/doc_inventory.py`.
 - Меняется то, что видит пользователь, — обновите `README.md` и
   `README.en.md`, нужную страницу в `docs/` и допишите строку в
   `CHANGELOG.md` (раздел «Не выпущено»). Где что: README — что доступно
@@ -150,6 +150,7 @@ same script: the Linux and Windows jobs cover different parts of the project.
   `*.en.md` file in the same pull request (and vice versa), and before
   sending check that both versions have the same sections, commands,
   statuses and links.
+- Run `python scripts/doc_inventory.py` to distinguish current guides from historical reports.
 - **Documentation follows VCTWS 1.0.** Before editing, identify the primary
   source document and check the [standard](docs/STYLE_GUIDE.en.md) and
   [glossary](docs/GLOSSARY.en.md). In the PR, list fact sources and completed

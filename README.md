@@ -16,7 +16,7 @@
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?logo=rust)](https://www.rust-lang.org/)
 
-**[Карта проекта](docs/PROJECT_MAP.md)** · Путь соединения, зависимости и интерактивный поиск по модулям.
+**[Карта проекта](docs/PROJECT_MAP.md)** · [Открыть интерактивную карту](https://ergft.github.io/vpn-core/)
 
 В [версии 0.2.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.2.0) разделены общие модули и обновлена перезагрузка. [Последующие исправления](docs/MIGRATION_REVIEW.md) отмечены отдельно.
 

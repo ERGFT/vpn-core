@@ -5,7 +5,7 @@
 Where to start — the [README](../README.en.md): what the project is, building
 and first run. This is the detailed reference.
 
-**[Project map](PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
+**[Project map](PROJECT_MAP.en.md)** · [Open interactive map](https://ergft.github.io/vpn-core/#en)
 
 [Post-migration review](MIGRATION_REVIEW.en.md) · fixes and verification limits.
 
