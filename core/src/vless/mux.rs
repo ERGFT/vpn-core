@@ -44,7 +44,7 @@ use tokio_util::sync::{CancellationToken, PollSender};
 
 use crate::error::{Error, Result};
 use crate::transport::AsyncStream;
-use crate::vless::protocol::Address;
+use crate::vless::protocol::{encode_address, Address};
 
 const STATUS_NEW: u8 = 1;
 const STATUS_KEEP: u8 = 2;
@@ -72,7 +72,7 @@ fn frame_new(id: u16, target: &Address, port: u16) -> Vec<u8> {
     b.put_u8(0);
     b.put_u8(NETWORK_TCP);
     b.put_u16(port);
-    target.encode(&mut b);
+    encode_address(target, &mut b);
     let meta = (b.len() - 2) as u16;
     b[0..2].copy_from_slice(&meta.to_be_bytes());
     b.to_vec()

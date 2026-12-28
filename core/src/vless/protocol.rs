@@ -50,42 +50,48 @@ pub enum Address {
     Ipv6(Ipv6Addr),
 }
 
-impl Address {
-    fn type_byte(&self) -> u8 {
-        match self {
-            Address::Ipv4(_) => 0x01,
-            Address::Domain(_) => 0x02,
-            Address::Ipv6(_) => 0x03,
-        }
+fn type_byte(addr: &Address) -> u8 {
+    match addr {
+        Address::Ipv4(_) => 0x01,
+        Address::Domain(_) => 0x02,
+        Address::Ipv6(_) => 0x03,
     }
+}
 
-    pub(crate) fn encode(&self, buf: &mut BytesMut) {
-        buf.put_u8(self.type_byte());
-        match self {
-            Address::Ipv4(a) => buf.put_slice(&a.octets()),
-            Address::Domain(d) => {
-                // Длина домена как 1 байт — домены длиннее 255 байт формат
-                // не поддерживает (как и оригинальный протокол). Все
-                // штатные источники адреса ограничены 255 байтами ещё на
-                // входе, но здесь длина не должна «обернуться» по модулю:
-                // иначе сдвинулись бы порт и данные. Режем по границе
-                // UTF-8 и сообщаем об этом — испорченного кадра не будет.
-                let bytes = d.as_bytes();
-                let mut n = bytes.len().min(u8::MAX as usize);
-                while n > 0 && !d.is_char_boundary(n) {
-                    n -= 1;
-                }
-                if n != bytes.len() {
-                    tracing::warn!(
-                        len = bytes.len(),
-                        "VLESS: домен длиннее 255 байт — усечён до границы протокола"
-                    );
-                }
-                buf.put_u8(n as u8);
-                buf.put_slice(&bytes[..n]);
+pub(super) fn encode_address(addr: &Address, buf: &mut BytesMut) {
+    buf.put_u8(type_byte(addr));
+    match addr {
+        Address::Ipv4(a) => buf.put_slice(&a.octets()),
+        Address::Domain(d) => {
+            // Длина домена как 1 байт — домены длиннее 255 байт формат
+            // не поддерживает (как и оригинальный протокол). Все
+            // штатные источники адреса ограничены 255 байтами ещё на
+            // входе, но здесь длина не должна «обернуться» по модулю:
+            // иначе сдвинулись бы порт и данные. Режем по границе
+            // UTF-8 и сообщаем об этом — испорченного кадра не будет.
+            let bytes = d.as_bytes();
+            let mut n = bytes.len().min(u8::MAX as usize);
+            while n > 0 && !d.is_char_boundary(n) {
+                n -= 1;
             }
-            Address::Ipv6(a) => buf.put_slice(&a.octets()),
+            if n != bytes.len() {
+                tracing::warn!(
+                    len = bytes.len(),
+                    "VLESS: домен длиннее 255 байт — усечён до границы протокола"
+                );
+            }
+            buf.put_u8(n as u8);
+            buf.put_slice(&bytes[..n]);
         }
+        Address::Ipv6(a) => buf.put_slice(&a.octets()),
+    }
+}
+
+fn encoded_len_hint(addr: &Address) -> usize {
+    match addr {
+        Address::Ipv4(_) => 5,
+        Address::Domain(d) => 2 + d.len(),
+        Address::Ipv6(_) => 17,
     }
 }
 
@@ -126,7 +132,7 @@ pub fn encode_request_with_flow(
     port: u16,
     flow: Flow,
 ) -> BytesMut {
-    let mut buf = BytesMut::with_capacity(48 + addr.encoded_len_hint());
+    let mut buf = BytesMut::with_capacity(48 + encoded_len_hint(addr));
     buf.put_u8(PROTOCOL_VERSION);
     buf.put_slice(id.as_bytes());
     match wire_flow(flow) {
@@ -146,19 +152,9 @@ pub fn encode_request_with_flow(
     // `v1.mux.cool` сам (`proxy/vless/encoding/encoding.go`).
     if command != Command::Mux {
         buf.put_u16(port);
-        addr.encode(&mut buf);
+        encode_address(addr, &mut buf);
     }
     buf
-}
-
-impl Address {
-    fn encoded_len_hint(&self) -> usize {
-        match self {
-            Address::Ipv4(_) => 5,
-            Address::Domain(d) => 2 + d.len(),
-            Address::Ipv6(_) => 17,
-        }
-    }
 }
 
 /// Разобрать заголовок ответа сервера из первых байт потока.
@@ -431,7 +427,7 @@ mod tests {
     #[test]
     fn long_domain_is_truncated_without_desync() {
         let mut buf = BytesMut::new();
-        Address::Domain("a".repeat(300)).encode(&mut buf);
+        encode_address(&Address::Domain("a".repeat(300)), &mut buf);
         assert_eq!(buf[0], 0x02);
         assert_eq!(buf[1], 255);
         assert_eq!(buf.len(), 2 + 255);
@@ -439,7 +435,7 @@ mod tests {
         let mut buf = BytesMut::new();
         let mut d = "a".repeat(254);
         d.push('ж'); // 2 байта: 255-я позиция — середина символа
-        Address::Domain(d).encode(&mut buf);
+        encode_address(&Address::Domain(d), &mut buf);
         assert_eq!(buf[1], 254);
         assert_eq!(buf.len(), 2 + 254);
     }
