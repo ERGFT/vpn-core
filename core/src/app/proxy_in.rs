@@ -146,6 +146,14 @@ impl ProxyInbound {
         listener: TcpListener,
         routers: Arc<RouterHandle>,
     ) -> Result<()> {
+        self.serve_shared(Arc::new(listener), routers).await
+    }
+
+    pub(super) async fn serve_shared(
+        self: Arc<Self>,
+        listener: Arc<TcpListener>,
+        routers: Arc<RouterHandle>,
+    ) -> Result<()> {
         let slots = Arc::new(tokio::sync::Semaphore::new(self.max_conns.max(1)));
         let guard = Arc::new(AuthGuard::default());
         let mut last_full_warn: Option<Instant> = None;
