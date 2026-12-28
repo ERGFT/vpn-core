@@ -139,6 +139,17 @@ SOCKS5 code 0x02 or HTTP 403.
 
 **Changing listeners at runtime.** The core reserves new listener ports before switching rules. If a port is busy, free it or choose a different address and retry. TUN and HTTP API settings require a restart.
 
+Save this minimal example as `config.json` and run `reality-client --config config.json --check`. It uses direct egress and does not create a VPN tunnel.
+
+<!-- validate:client -->
+```json
+{
+  "inbounds": [{"type": "mixed", "listen": "127.0.0.1", "listen_port": 1080}],
+  "outbounds": [{"type": "direct", "tag": "direct"}],
+  "route": {"final": "direct"}
+}
+```
+
 ## SOCKS5 and HTTP CONNECT TCP chains
 
 The sing-box `detour` field can be set on `socks` or `http` outbounds. It uses

@@ -139,6 +139,17 @@ MetaCubeX/meta-rules-dat) и исходный `.json`, только `type: local
 
 **Изменение входов на ходу.** Для обычных сетевых входов ядро резервирует новые порты до смены правил. Если порт занят, освободите его или измените адрес и повторите загрузку. Настройки TUN и HTTP API требуют перезапуска.
 
+Минимальный пример для проверки через `reality-client --config config.json --check`. Сохраните его как `config.json`. Выход прямой, VPN-туннель здесь не создаётся.
+
+<!-- validate:client -->
+```json
+{
+  "inbounds": [{"type": "mixed", "listen": "127.0.0.1", "listen_port": 1080}],
+  "outbounds": [{"type": "direct", "tag": "direct"}],
+  "route": {"final": "direct"}
+}
+```
+
 ## TCP-цепочки SOCKS5 и HTTP CONNECT
 
 У outbound типа `socks` или `http` можно задать sing-box поле `detour`. Оно
