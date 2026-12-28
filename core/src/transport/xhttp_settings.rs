@@ -4,7 +4,7 @@ use crate::error::{Error, Result};
 use crate::fingerprint::Browser;
 use crate::transport::browser_headers::{headers as browser_headers, Variant};
 use crate::transport::{h2pool, NetworkType, Security, TransportConfig};
-use rand::RngExt;
+pub use reality_transport::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -13,60 +13,38 @@ pub enum Mode {
     StreamOne,
 }
 
-/// Диапазон `from..=to` (как `Int32Range` у Xray: число или строка "a-b").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Range {
-    pub from: u32,
-    pub to: u32,
-}
-
-impl Range {
-    pub(super) const fn fixed(v: u32) -> Self {
-        Range { from: v, to: v }
-    }
-
-    pub fn rand(&self) -> u32 {
-        if self.from >= self.to {
-            self.from
-        } else {
-            rand::rng().random_range(self.from..=self.to)
+fn parse_range(key: &str, v: &serde_json::Value) -> Result<Range> {
+    let bad = || {
+        Error::InvalidUri(format!(
+            "xhttp extra: {key} должен быть числом или строкой \"от-до\", а не {v}"
+        ))
+    };
+    let (a, b) = match v {
+        serde_json::Value::Number(n) => {
+            let x = n.as_u64().ok_or_else(bad)?;
+            (x, x)
         }
-    }
-
-    fn parse(key: &str, v: &serde_json::Value) -> Result<Self> {
-        let bad = || {
-            Error::InvalidUri(format!(
-                "xhttp extra: {key} должен быть числом или строкой \"от-до\", а не {v}"
-            ))
-        };
-        let (a, b) = match v {
-            serde_json::Value::Number(n) => {
-                let x = n.as_u64().ok_or_else(bad)?;
-                (x, x)
-            }
-            serde_json::Value::String(s) => {
-                let s = s.trim();
-                match s.split_once('-') {
-                    Some((a, b)) => (
-                        a.trim().parse::<u64>().map_err(|_| bad())?,
-                        b.trim().parse::<u64>().map_err(|_| bad())?,
-                    ),
-                    None => {
-                        let x = s.parse::<u64>().map_err(|_| bad())?;
-                        (x, x)
-                    }
+        serde_json::Value::String(s) => {
+            let s = s.trim();
+            match s.split_once('-') {
+                Some((a, b)) => (
+                    a.trim().parse::<u64>().map_err(|_| bad())?,
+                    b.trim().parse::<u64>().map_err(|_| bad())?,
+                ),
+                None => {
+                    let x = s.parse::<u64>().map_err(|_| bad())?;
+                    (x, x)
                 }
             }
-            _ => return Err(bad()),
-        };
-        let (a, b) = (a.min(u32::MAX as u64) as u32, b.min(u32::MAX as u64) as u32);
-        Ok(Range {
-            from: a.min(b),
-            to: a.max(b),
-        })
-    }
+        }
+        _ => return Err(bad()),
+    };
+    let (a, b) = (a.min(u32::MAX as u64) as u32, b.min(u32::MAX as u64) as u32);
+    Ok(Range {
+        from: a.min(b),
+        to: a.max(b),
+    })
 }
-
 /// Всё, что нужно для построения запросов xhttp, — разобрано из ссылки
 /// один раз.
 #[derive(Debug, Clone)]
@@ -453,7 +431,7 @@ fn parse_xmux(v: &serde_json::Value) -> Result<h2pool::Limits> {
     };
     let mut any = false;
     for (k, v) in m {
-        let r = Range::parse(k, v)?;
+        let r = parse_range(k, v)?;
         any |= r.to != 0;
         match k.as_str() {
             "maxConcurrency" => l.max_concurrency = r,
@@ -538,7 +516,7 @@ impl XhttpSettings {
                     }
                 }
                 "xPaddingBytes" => {
-                    let r = Range::parse(k, v)?;
+                    let r = parse_range(k, v)?;
                     if r.to != 0 {
                         if r.from == 0 {
                             return Err(Error::InvalidUri(
@@ -550,7 +528,7 @@ impl XhttpSettings {
                 }
                 "noGRPCHeader" => no_grpc_header = v.as_bool().unwrap_or(false),
                 "scMaxEachPostBytes" => {
-                    let r = Range::parse(k, v)?;
+                    let r = parse_range(k, v)?;
                     if r.to != 0 {
                         if r.from == 0 {
                             return Err(Error::InvalidUri(
@@ -561,7 +539,7 @@ impl XhttpSettings {
                     }
                 }
                 "scMinPostsIntervalMs" => {
-                    let r = Range::parse(k, v)?;
+                    let r = parse_range(k, v)?;
                     if r.to != 0 {
                         min_interval_ms = r;
                     }

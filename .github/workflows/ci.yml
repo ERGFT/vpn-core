@@ -68,6 +68,7 @@ jobs:
       # Check the extracted packages without the workspace's unified Tokio features.
       - run: cargo check --locked -p reality-relay --lib
       - run: cargo check --locked -p reality-net --lib
+      - run: cargo check --locked -p reality-transport --lib
       - run: cargo check --locked --workspace --all-targets
 
   coverage:

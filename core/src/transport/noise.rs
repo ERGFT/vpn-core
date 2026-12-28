@@ -18,7 +18,7 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::transport::fragment::{parse_range, NumOrRange};
-use crate::transport::xhttp_settings::Range;
+use reality_transport::Range;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

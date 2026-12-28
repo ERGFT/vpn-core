@@ -7,6 +7,7 @@ members = [
     "ffi",
     "bench",
     "crates/net",
+    "crates/transport",
     "crates/relay",
     "crates/errors",
 ]

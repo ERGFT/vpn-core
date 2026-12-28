@@ -27,7 +27,7 @@ use std::task::{ready, Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
-use crate::transport::fragment::{Fragment, Fragmenter};
+use crate::fragment::{Fragment, Fragmenter};
 
 /// Заголовок TLS-рекорда: тип (1), версия (2), длина (2).
 const RECORD_HEADER_LEN: usize = 5;
@@ -64,7 +64,7 @@ impl RawConn {
         }
     }
 
-    /// Дробить начало соединения (см. [`crate::transport::fragment`]).
+    /// Дробить начало соединения (см. [`crate::fragment`]).
     pub fn with_fragment(mut self, f: Option<std::sync::Arc<Fragment>>) -> Self {
         self.frag = f.map(|f| Box::new(Fragmenter::new(*f)));
         self

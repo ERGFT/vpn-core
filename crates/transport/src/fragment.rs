@@ -29,8 +29,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::error::{Error, Result};
-use crate::transport::xhttp_settings::Range;
+use crate::Range;
+use reality_errors::{Error, Result};
 
 /// Что дробить.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
