@@ -516,3 +516,56 @@ is reported during core startup.
   `rc_start`/`rc_request`/`rc_stop` cycles, and calls `rc_stop(NULL)` safely.
   The Linux smoke additionally verifies that no event callback is invoked
   after `rc_stop` returns.
+
+## Reviewed C ABI declarations
+
+<!-- generated:abi -->
+Cargo workspace · `0.2.0`
+
+```c
+typedef int (*rc_protect)(int64_t fd, void *user);
+typedef int64_t (*rc_connection_owner)(int protocol, const char *source, const char *destination, void *user);
+typedef struct RcCore RcCore;
+typedef void (*rc_callback)(const char *json, void *user);
+
+enum rc_error_code {
+    RC_ERROR_AUTHENTICATION = 7,
+    RC_ERROR_BLOCKED = 3,
+    RC_ERROR_CONFIGURATION = 1,
+    RC_ERROR_DNS = 6,
+    RC_ERROR_INTERNAL = 255,
+    RC_ERROR_INVALID_HANDLE = -1,
+    RC_ERROR_IO = 2,
+    RC_ERROR_NONE = 0,
+    RC_ERROR_PROTOCOL = 4,
+    RC_ERROR_TLS = 5,
+};
+
+void rc_free_string(char *s);
+int rc_is_alive(RcCore *core);
+int rc_last_error_code(RcCore *core);
+char *rc_last_error_message(RcCore *core);
+int rc_network_changed(RcCore *core);
+char *rc_reload(RcCore *core, const char *config, char **error);
+char *rc_request(RcCore *core, const char *method, const char *path, const char *body, int *status);
+void rc_set_connection_owner(rc_connection_owner cb, void *user);
+int rc_set_event_callback(RcCore *core, rc_callback cb, void *user);
+int rc_set_lock_dir(const char *dir);
+int rc_set_log_callback(RcCore *core, const char *level, rc_callback cb, void *user);
+void rc_set_protect(rc_protect cb, void *user);
+RcCore *rc_start(const char *config, const char *base_dir, int tun_fd, char **error);
+void rc_stop(RcCore *core);
+int rc_validate(const char *config, const char *base_dir);
+const char *rc_version(void);
+```
+
+| SDK | Rust target |
+|---|---|
+| `windows-x86_64` | `x86_64-pc-windows-msvc` |
+| `linux-x86_64` | `x86_64-unknown-linux-gnu` |
+| `android-arm64-v8a` | `aarch64-linux-android` |
+| `macos-arm64` | `aarch64-apple-darwin` |
+| `ios-arm64` | `aarch64-apple-ios` |
+
+Build targets only. Device coverage is documented in [TESTING](TESTING.en.md).
+<!-- /generated:abi -->
