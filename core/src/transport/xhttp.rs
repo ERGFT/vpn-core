@@ -63,7 +63,8 @@ use crate::error::{Error, Result};
 use crate::transport::h2pool;
 use crate::transport::tcp_tls::{connect_tls_by_security, SecureStream};
 use crate::transport::{Security, TransportConfig};
-use crate::vless::protocol::{vless_connect, Address, Command, VlessStream};
+// Compatibility exports for existing callers.
+pub use crate::vless::dial::connect_command_xhttp_config;
 
 /// Сколько данных «вниз» может ждать, пока их прочитает приложение.
 const DOWN_CAPACITY: usize = 256 * 1024;
@@ -242,18 +243,6 @@ impl Drop for CancelOnDrop {
             s.cancel.cancel();
         }
     }
-}
-
-/// Полное открытие соединения: транспорт + заголовок VLESS.
-pub async fn connect_command_xhttp_config(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    command: Command,
-    target: Address,
-    target_port: u16,
-) -> Result<VlessStream<XhttpStream>> {
-    let stream = connect_xhttp(cfg).await?;
-    vless_connect(stream, id, command, &target, target_port).await
 }
 
 fn status_hint(status: u16) -> &'static str {
