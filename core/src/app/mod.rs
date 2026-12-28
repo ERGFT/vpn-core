@@ -1448,6 +1448,7 @@ impl Controller {
     /// Returns the number of tracked streams whose cancellation was requested.
     pub fn network_changed(&self) -> usize {
         crate::transport::tcp_tls::network_changed();
+        crate::transport::h2pool::network_changed();
         let dns = self
             .state
             .lock()

@@ -135,6 +135,18 @@ impl<S: Send + Sync + 'static> AnyPool for Pool<S> {
     }
 }
 
+/// Detach the current HTTP/2 and HTTP/3 pools on a network transition.
+/// Existing leases own their entries. In-flight opens can finish only in
+/// the detached pool and new requests cannot discover those connections.
+pub fn network_changed() {
+    let retired = std::mem::take(
+        &mut *pools()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+    drop(retired);
+}
+
 fn pools() -> &'static Mutex<HashMap<String, Arc<dyn AnyPool>>> {
     static P: std::sync::OnceLock<Mutex<HashMap<String, Arc<dyn AnyPool>>>> =
         std::sync::OnceLock::new();
