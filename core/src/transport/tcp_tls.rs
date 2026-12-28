@@ -19,18 +19,13 @@ use rustls::{ClientConfig, RootCertStore};
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::TlsConnector;
-use uuid::Uuid;
 
 use crate::error::{Error, Result};
 use crate::fingerprint::CaptureFirstBytes;
 use crate::reality::{RealityCertVerifier, RealityHook};
 use crate::transport::raw::RawConn;
 use crate::transport::{Security, TransportConfig};
-use crate::vless::protocol::{
-    encode_request_with_flow, vless_connect, Address, Command, VlessStream,
-};
-use crate::vless::vision::VisionStream;
-use crate::vless::Flow;
+pub use crate::vless::dial::{connect_and_handshake, connect_command_config, TcpVlessStream};
 
 pub type TlsBoxedStream = TlsStream<RawConn>;
 /// TLS-поток поверх обёртки, которая параллельно запоминает первые
@@ -860,7 +855,7 @@ pub fn default_alpn(cfg: &TransportConfig) -> Vec<Vec<u8>> {
         .unwrap_or_else(|| vec![b"h2".to_vec(), b"http/1.1".to_vec()])
 }
 
-async fn connect_secure(
+pub(crate) async fn connect_secure(
     cfg: &TransportConfig,
     alpn: Vec<Vec<u8>>,
     record_aligned: bool,
@@ -886,127 +881,6 @@ pub async fn connect_tls_by_security(
     alpn: Vec<Vec<u8>>,
 ) -> Result<SecureStream> {
     connect_secure(cfg, alpn, false).await
-}
-
-/// Поток VLESS поверх TCP-транспорта: обычный или с XTLS Vision.
-pub enum TcpVlessStream {
-    Plain(VlessStream<SecureStream>),
-    Vision(Box<VisionStream>),
-}
-
-impl std::fmt::Debug for TcpVlessStream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TcpVlessStream::Plain(_) => f.write_str("TcpVlessStream::Plain"),
-            TcpVlessStream::Vision(_) => f.write_str("TcpVlessStream::Vision"),
-        }
-    }
-}
-
-macro_rules! delegate_vless {
-    ($self:ident, $s:ident => $e:expr) => {
-        match $self.get_mut() {
-            TcpVlessStream::Plain($s) => {
-                let $s = std::pin::Pin::new($s);
-                $e
-            }
-            TcpVlessStream::Vision($s) => {
-                let $s = std::pin::Pin::new(&mut **$s);
-                $e
-            }
-        }
-    };
-}
-
-impl tokio::io::AsyncRead for TcpVlessStream {
-    fn poll_read(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-        buf: &mut tokio::io::ReadBuf<'_>,
-    ) -> std::task::Poll<std::io::Result<()>> {
-        delegate_vless!(self, s => s.poll_read(cx, buf))
-    }
-}
-
-impl tokio::io::AsyncWrite for TcpVlessStream {
-    fn poll_write(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-        buf: &[u8],
-    ) -> std::task::Poll<std::io::Result<usize>> {
-        delegate_vless!(self, s => s.poll_write(cx, buf))
-    }
-
-    fn poll_flush(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<std::io::Result<()>> {
-        delegate_vless!(self, s => s.poll_flush(cx))
-    }
-
-    fn poll_shutdown(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<std::io::Result<()>> {
-        delegate_vless!(self, s => s.poll_shutdown(cx))
-    }
-}
-
-/// Полное открытие соединения поверх TCP-транспорта: TCP -> (TLS или
-/// REALITY, по `cfg.security`) -> заголовок запроса VLESS. Заголовок
-/// ответа сервера снимается лениво, при первом чтении (см.
-/// `vless_connect` — почему ждать его заранее нельзя).
-///
-/// С `flow=xtls-rprx-vision` (только TCP-команда, только поверх TLS 1.3
-/// или REALITY) возвращается [`VisionStream`]: заголовок уходит вместе с
-/// первыми данными приложения, первые пакеты дополняются padding'ом, а
-/// после рукопожатия внутреннего TLS обе стороны переходят на прямую
-/// передачу без внешнего шифрования (см. `vless::vision`).
-pub async fn connect_and_handshake(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    target: Address,
-    target_port: u16,
-) -> Result<TcpVlessStream> {
-    connect_command_config(cfg, id, Flow::None, Command::Tcp, target, target_port).await
-}
-
-/// Как [`connect_and_handshake`], но с явной командой VLESS (TCP или UDP).
-/// UDP идёт без Vision: сервер Xray принимает UDP-запрос с пустым flow и
-/// от Vision-аккаунта (Vision UDP не поддерживает, `inbound.go`).
-pub async fn connect_command_config(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    flow: Flow,
-    command: Command,
-    target: Address,
-    target_port: u16,
-) -> Result<TcpVlessStream> {
-    // Vision — для TCP и для XUDP (команда Mux): так делает клиент Xray;
-    // команду UDP с flow Vision сервер отвергает, её шлём без flow.
-    let vision = flow.is_vision() && matches!(command, Command::Tcp | Command::Mux);
-    if vision && cfg.security == Security::None {
-        return Err(Error::InvalidUri(
-            "flow=xtls-rprx-vision работает только поверх security=tls или reality".into(),
-        ));
-    }
-    let stream = connect_secure(cfg, default_alpn(cfg), vision).await?;
-    if vision {
-        let SecureStream::Tls(tls) = stream else {
-            unreachable!("Vision без TLS отсечён выше");
-        };
-        if tls.get_ref().1.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3) {
-            return Err(Error::Protocol(
-                "XTLS Vision требует внешний TLS 1.3, сервер согласовал более старую версию".into(),
-            ));
-        }
-        let header = encode_request_with_flow(id, command, &target, target_port, flow);
-        return Ok(TcpVlessStream::Vision(Box::new(VisionStream::new(
-            *tls, id, header,
-        ))));
-    }
-    let s = vless_connect(stream, id, command, &target, target_port).await?;
-    Ok(TcpVlessStream::Plain(s))
 }
 
 #[cfg(test)]
