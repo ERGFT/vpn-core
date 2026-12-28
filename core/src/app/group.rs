@@ -31,6 +31,40 @@ use super::Metadata;
 use crate::error::{Error, Result};
 use crate::transport::AsyncStream;
 
+/// Sample the selected member only after a successful TCP or UDP open.
+pub(super) fn selected_member(outbound: &dyn Outbound) -> Option<String> {
+    outbound.as_group().and_then(Group::current)
+}
+
+/// Snapshot all reachable leaves before invoking any network-change callback.
+pub(super) fn notify_network_change(roots: Vec<Arc<dyn Outbound>>) {
+    let mut seen = std::collections::HashSet::new();
+    let mut network_bound = Vec::new();
+    for outbound in roots {
+        collect_network_change_outbounds(outbound, &mut seen, &mut network_bound);
+    }
+    for outbound in network_bound {
+        outbound.network_changed();
+    }
+}
+
+fn collect_network_change_outbounds(
+    outbound: Arc<dyn Outbound>,
+    seen: &mut std::collections::HashSet<String>,
+    result: &mut Vec<Arc<dyn Outbound>>,
+) {
+    if !seen.insert(outbound.tag().to_string()) {
+        return;
+    }
+    if let Some(group) = outbound.as_group() {
+        for member in group.members() {
+            collect_network_change_outbounds(member.out.clone(), seen, result);
+        }
+    } else {
+        result.push(outbound);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strategy {
     Selector,

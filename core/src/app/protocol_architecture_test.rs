@@ -255,14 +255,7 @@ fn network_change_reaches_static_and_subscription_group_members_once() {
     group.set_dynamic("sub", vec![dynamic]);
 
     let roots = vec![fixed, ungrouped, group as Arc<dyn Outbound>];
-    let mut seen = std::collections::HashSet::new();
-    let mut targets = Vec::new();
-    for root in roots {
-        super::collect_network_change_outbounds(root, &mut seen, &mut targets);
-    }
-    for outbound in targets {
-        outbound.network_changed();
-    }
+    super::group::notify_network_change(roots);
 
     assert_eq!(fixed_calls.load(Ordering::Relaxed), 1);
     assert_eq!(dynamic_calls.load(Ordering::Relaxed), 1);
