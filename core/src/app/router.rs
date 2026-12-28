@@ -183,7 +183,7 @@ impl Router {
         meta: &Metadata,
     ) -> Result<(Box<dyn AsyncStream>, Arc<ConnInfo>)> {
         let s = outbound.connect(meta).await?;
-        let member = outbound.as_group().and_then(|g| g.current());
+        let member = crate::app::group::selected_member(outbound.as_ref());
         let guard = self.tracker.open(meta, outbound.tag(), member);
         let info = guard.info.clone();
         Ok((Box::new(Counted::new(s, guard)), info))

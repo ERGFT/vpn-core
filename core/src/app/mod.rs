@@ -1440,23 +1440,6 @@ impl App {
     }
 }
 
-fn collect_network_change_outbounds(
-    outbound: Arc<dyn Outbound>,
-    seen: &mut std::collections::HashSet<String>,
-    result: &mut Vec<Arc<dyn Outbound>>,
-) {
-    if !seen.insert(outbound.tag().to_string()) {
-        return;
-    }
-    if let Some(group) = outbound.as_group() {
-        for member in group.members() {
-            collect_network_change_outbounds(member.out.clone(), seen, result);
-        }
-    } else {
-        result.push(outbound);
-    }
-}
-
 impl Controller {
     /// Invalidate network-dependent caches and close streams bound to the
     /// previous network. The core does not observe operating-system network
@@ -1478,14 +1461,7 @@ impl Controller {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let mut seen = std::collections::HashSet::new();
-        let mut network_bound = Vec::new();
-        for outbound in roots {
-            collect_network_change_outbounds(outbound, &mut seen, &mut network_bound);
-        }
-        for outbound in network_bound {
-            outbound.network_changed();
-        }
+        group::notify_network_change(roots);
         let closed = self.tracker.close_all();
         tracing::info!(connections = closed, "network change signal applied");
         closed

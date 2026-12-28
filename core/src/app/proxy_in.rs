@@ -527,7 +527,7 @@ async fn udp_associate(
                         };
                         next_id += 1;
                         let id = next_id;
-                        let member = outbound.as_group().and_then(|g| g.current());
+                        let member = crate::app::group::selected_member(outbound.as_ref());
                         let conn = Arc::new(router.tracker().open(&meta, outbound.tag(), member));
                         conn.add_up((n - off) as u64);
                         sessions.insert(tag.clone(), (id, s.clone(), conn.clone()));
