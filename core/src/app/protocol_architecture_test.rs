@@ -255,14 +255,7 @@ fn network_change_reaches_static_and_subscription_group_members_once() {
     group.set_dynamic("sub", vec![dynamic]);
 
     let roots = vec![fixed, ungrouped, group as Arc<dyn Outbound>];
-    let mut seen = std::collections::HashSet::new();
-    let mut targets = Vec::new();
-    for root in roots {
-        super::collect_network_change_outbounds(root, &mut seen, &mut targets);
-    }
-    for outbound in targets {
-        outbound.network_changed();
-    }
+    super::group::notify_network_change(roots);
 
     assert_eq!(fixed_calls.load(Ordering::Relaxed), 1);
     assert_eq!(dynamic_calls.load(Ordering::Relaxed), 1);
@@ -408,4 +401,24 @@ async fn router_handle_replacement_keeps_old_tcp_session_and_routes_new_sessions
     drop(new_stream);
     old_task.abort();
     new_task.abort();
+}
+
+#[test]
+fn direct_dns_detour_releases_the_retired_generation() {
+    let cfg = super::Config::parse(
+        r#"{
+        "inbounds": [{"type":"socks","listen":"127.0.0.1","listen_port":0}],
+        "outbounds": [{"type":"direct","tag":"direct"}],
+        "route": {"final":"direct"},
+        "dns": {"servers":[{"tag":"up","address":"udp://127.0.0.1:53","detour":"direct"}]}
+    }"#,
+    )
+    .unwrap();
+    let app = super::App::build(&cfg).unwrap();
+    let router = app.routers.get();
+    let dns = Arc::downgrade(router.dns().unwrap());
+    drop(app);
+    assert!(dns.upgrade().is_some());
+    drop(router);
+    assert!(dns.upgrade().is_none());
 }

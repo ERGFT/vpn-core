@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+pub(crate) mod dial;
 pub mod protocol;
 pub mod uri;
 

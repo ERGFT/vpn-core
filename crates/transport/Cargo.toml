@@ -1,0 +1,24 @@
+[package]
+name = "reality-transport"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "Shared connection pooling and TCP stream adapters."
+
+[dependencies]
+reality-errors = { path = "../errors" }
+bytes.workspace = true
+futures-util.workspace = true
+h2.workspace = true
+rand.workspace = true
+serde.workspace = true
+tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "test-util"] }

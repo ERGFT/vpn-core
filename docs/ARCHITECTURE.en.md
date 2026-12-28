@@ -84,6 +84,7 @@ The Cargo workspace:
 | Directory | Crate | What it is |
 |---|---|---|
 | `core/` | `reality-core` (library) | the whole core: protocols, transports, REALITY, the application |
+| `crates/transport/` | `reality-transport` | shared connection pool, TCP record boundaries and fragmentation |
 | `bin/client/` | `reality-client` | the program: command-line flags, startup, Windows service and system proxy |
 | `bin/fpcheck/` | `fpcheck` | captures the JA3/JA4 of the ClientHello the client actually sends |
 | `ffi/` | `reality-ffi` (`libreality`) | the core as a library: a C ABI for apps ([LIBRARY.en.md](LIBRARY.en.md)) |
@@ -100,7 +101,7 @@ Inside `core/src/`:
 | `connection_owner.rs` | trusted connection-owner metadata supplied by the host app |
 | `vless/` | `vless://` links (`uri.rs`), VLESS headers (`protocol.rs`), Vision, UDP, XUDP, Mux.Cool |
 | `trojan.rs` | Trojan header and UDP packets |
-| `transport/` | TCP/TLS/REALITY, ws, grpc, httpupgrade, xhttp, shared HTTP/2 pool, QUIC, fragment/noises, browser imitation and headers |
+| `transport/` | TCP/TLS/REALITY, ws, grpc, httpupgrade, xhttp, QUIC, noises, browser imitation and headers |
 | `reality/` | REALITY: keys and SessionId (`auth.rs`), rustls hook (`hook.rs`), certificate verification (`verifier.rs`) |
 | `fingerprint/` | browser ClientHello profiles and parsing, capture, JA3/JA4 |
 | `socks5/` | SOCKS5 framing, greeting, username/password, and UDP headers |
@@ -936,6 +937,12 @@ Users of the DNS module:
 
 ## 13. Transports
 
+The core re-exports `raw`, `fragment` and `h2pool` from `reality-transport`.
+That crate depends only on `reality-errors` inside the workspace.
+`vless/dial.rs` selects the channel and initializes VLESS or Vision.
+`transport/xhttp_settings.rs` validates XHTTP parameters.
+`hysteria2_socket.rs` owns port hopping, Salamander and the BBR choice.
+
 `transport/`. `TransportConfig` contains only shared connection settings:
 address, network, TLS/REALITY, SNI, browser fingerprint, transport
 parameters, CA roots, and fragment settings. It has no UUID, Trojan
@@ -1557,7 +1564,7 @@ the protocol header needs to be written on top of it.
 **A new transport.**
 
 1. Add a module in `transport/` and a `NetworkType` variant.
-2. Add branches in `transport::dial` and `transport::open`.
+2. Add branches in `vless::dial::dial_config` and `transport::open`.
 3. Parse the link parameters in `vless/uri.rs` (an unknown parameter is an
    error).
 4. Add an interop test against Xray.
@@ -1631,3 +1638,19 @@ that channel. C ABI exports `rc_validate` (build, not start), `rc_is_alive`
 host API signal clears DNS/server-address caches and cancels tracked sessions;
 the core does not poll the OS or retry application requests. See [LIBRARY.en.md](LIBRARY.en.md)
 and [DNS.en.md](DNS.en.md) for details and limitations.
+
+## Contracts during module extraction
+
+The migration starts at `ef8b40a`. Preserve these boundaries when moving code.
+
+| Owner | Contract | Verification |
+|---|---|---|
+| reality-core | Keep `reality_core::{Error, Result}`, `error`, `relay`, types and signatures | Build CLI, fpcheck, bench and integration tests through the facade |
+| App and Controller | Each router retains its DNS generation. Existing sessions can finish after reload | DNS is released after its last owner leaves. Invalid settings preserve the working route |
+| FFI | Keep rc_* names, string and descriptor ownership and callback lifetimes | [ABI baseline](../ffi/abi-baseline.json), C and C++ SDK consumers |
+| Build | Keep Rust 1.89, CLI and SDK paths and local TLS and TCP/IP patches | Compare the main and standalone fuzz workspace graphs and lockfiles |
+
+Internal packages must not depend on reality-core. Keep integration tests
+in core/tests. Separate behavior changes from file moves. Start with errors
+and relay, then check each package independently and the full path through
+the existing API before proceeding.

@@ -40,7 +40,7 @@ use super::sniff_quic;
 use super::{Metadata, Network};
 use crate::error::{Error, Result};
 use crate::relay;
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Настройки входа `tun` (уже проверенные).
 #[derive(Debug, Clone)]
@@ -462,7 +462,7 @@ impl TunInbound {
             }
         }
         let session = outbound.udp(&meta).await?;
-        let member = outbound.as_group().and_then(|g| g.current());
+        let member = crate::app::group::selected_member(outbound.as_ref());
         let conn = router.tracker().open(&meta, outbound.tag(), member);
         for d in pending {
             conn.add_up(d.len() as u64);

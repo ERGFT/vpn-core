@@ -2645,6 +2645,10 @@ dependencies = [
  "quinn",
  "rand 0.10.5",
  "rcgen",
+ "reality-errors",
+ "reality-net",
+ "reality-relay",
+ "reality-transport",
  "regex",
  "rustls",
  "rustls-pki-types",
@@ -2654,7 +2658,6 @@ dependencies = [
  "sha2",
  "shadowsocks",
  "socket2",
- "thiserror",
  "tokio",
  "tokio-rustls",
  "tokio-util",
@@ -2673,6 +2676,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "reality-errors"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "rustls-pki-types",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "reality-ffi"
 version = "0.1.0"
 dependencies = [
@@ -2684,6 +2697,40 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "reality-net"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "reality-errors",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "reality-relay"
+version = "0.1.0"
+dependencies = [
+ "reality-errors",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "reality-transport"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "h2",
+ "rand 0.10.5",
+ "reality-errors",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

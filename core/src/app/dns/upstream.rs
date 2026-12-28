@@ -26,7 +26,7 @@ use crate::app::outbound::{Outbound, UdpSession};
 use crate::app::{Metadata, Network};
 use crate::error::{Error, Result};
 use crate::transport::{quic, AsyncStream};
-use crate::vless::Address;
+use reality_net::Address;
 
 /// Метка входа в `Metadata` для запросов самого DNS-модуля: по ней выход
 /// `direct` разрешает имя DNS-сервера системным резолвером, а не этим же

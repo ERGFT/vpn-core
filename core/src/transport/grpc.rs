@@ -33,13 +33,13 @@ use tokio::io::{
     duplex, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf,
 };
 use tokio_util::sync::CancellationToken;
-use uuid::Uuid;
 
 use crate::error::{Error, Result};
 use crate::transport::h2pool;
 use crate::transport::tcp_tls::connect_tls_by_security;
 use crate::transport::TransportConfig;
-use crate::vless::protocol::{vless_connect, Address, Command, VlessStream};
+// Compatibility exports for existing callers.
+pub use crate::vless::dial::{connect_and_handshake_grpc, connect_command_grpc_config};
 
 const DUPLEX_CAPACITY: usize = 64 * 1024;
 const READ_CHUNK: usize = 16 * 1024;
@@ -255,30 +255,6 @@ pub async fn connect_grpc(cfg: &TransportConfig) -> Result<GrpcStream> {
         cancel,
         _lease: lease,
     })
-}
-
-/// Полное открытие соединения Этапа 4 (gRPC): TCP -> TLS(ALPN h2) ->
-/// gRPC-поток -> заголовок запроса VLESS (ответ снимается
-/// лениво, см. `vless_connect`).
-pub async fn connect_and_handshake_grpc(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    target: Address,
-    target_port: u16,
-) -> Result<VlessStream<GrpcStream>> {
-    connect_command_grpc_config(cfg, id, Command::Tcp, target, target_port).await
-}
-
-/// Как [`connect_and_handshake_grpc`], но с явной командой VLESS (TCP/UDP).
-pub async fn connect_command_grpc_config(
-    cfg: &TransportConfig,
-    id: &Uuid,
-    command: Command,
-    target: Address,
-    target_port: u16,
-) -> Result<VlessStream<GrpcStream>> {
-    let stream = connect_grpc(cfg).await?;
-    vless_connect(stream, id, command, &target, target_port).await
 }
 
 fn encode_varint(mut v: u64, out: &mut Vec<u8>) {

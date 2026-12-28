@@ -34,7 +34,7 @@ use bytes::{BufMut, BytesMut};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::error::{Error, Result};
-use crate::vless::protocol::Address;
+use crate::vless::protocol::{encode_address, Address};
 
 /// Адрес, порт назначения XUDP-потока в заголовке VLESS (сам адрес при
 /// команде Mux не передаётся, но Xray его подставляет).
@@ -79,7 +79,7 @@ impl XudpWriter {
         b.put_u8(OPTION_DATA);
         b.put_u8(NETWORK_UDP);
         b.put_u16(port);
-        addr.encode(&mut b);
+        encode_address(addr, &mut b);
         if self.first {
             b.put_slice(&self.global_id);
             self.first = false;

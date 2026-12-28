@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 
-use crate::app::Network;
+use reality_net::Network;
 
 /// Получить UID по исходной паре адресов до fake-IP/sniffing.
 /// `None` — ОС не смогла установить владельца. Обратный вызов не должен блокировать.
