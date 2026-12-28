@@ -5,6 +5,8 @@
 Where to start — the [README](../README.en.md): what the project is, building
 and first run. This is the detailed reference.
 
+**[Project map](PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
+
 ## Using
 
 | Page | About |

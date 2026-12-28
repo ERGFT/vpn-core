@@ -129,6 +129,8 @@ httpupgrade, xhttp), напрямую или никуда. Сам графиче
 
 ## 3. Общая схема
 
+[Карта проекта](PROJECT_MAP.md) · 30 компонентов и ссылки на исходники
+
 ```mermaid
 flowchart LR
   subgraph Входы
@@ -142,7 +144,9 @@ flowchart LR
   T -- порт 53 --> DNS
   R -- правила, fake-IP --> DNS
   R --> V[vless / trojan]
-  R --> S[SOCKS5 TCP CONNECT]
+  R --> SO[SOCKS5 TCP CONNECT / HTTP CONNECT]
+  R --> SS[Shadowsocks]
+  R --> HY[Hysteria 2] --> QUIC[QUIC]
   R --> G[группы: selector, urltest, fallback]
   G --> V
   R --> DIR[direct]

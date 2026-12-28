@@ -132,6 +132,8 @@ Other parts of the repository:
 
 ## 3. Overall picture
 
+[Project map](PROJECT_MAP.en.md) · 30 components and source links
+
 ```mermaid
 flowchart LR
   subgraph Inbounds
@@ -145,7 +147,9 @@ flowchart LR
   T -- port 53 --> DNS
   R -- rules, fake-IP --> DNS
   R --> V[vless / trojan]
-  R --> S[SOCKS5 TCP CONNECT]
+  R --> SO[SOCKS5 TCP CONNECT / HTTP CONNECT]
+  R --> SS[Shadowsocks]
+  R --> HY[Hysteria 2] --> QUIC[QUIC]
   R --> G[groups: selector, urltest, fallback]
   G --> V
   R --> DIR[direct]
