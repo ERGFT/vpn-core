@@ -2,6 +2,7 @@
 //! VLESS request setup over established transport channels.
 use super::{vless_connect, Address, Command, VlessStream};
 use crate::error::Result;
+use crate::transport::grpc::{connect_grpc, GrpcStream};
 use crate::transport::ws::{connect_ws, WsVlessStream};
 use crate::transport::TransportConfig;
 use uuid::Uuid;
@@ -27,5 +28,29 @@ pub async fn connect_command_ws_config(
     target_port: u16,
 ) -> Result<VlessStream<WsVlessStream>> {
     let stream = connect_ws(cfg).await?;
+    vless_connect(stream, id, command, &target, target_port).await
+}
+
+/// Полное открытие соединения Этапа 4 (gRPC): TCP -> TLS(ALPN h2) ->
+/// gRPC-поток -> заголовок запроса VLESS (ответ снимается
+/// лениво, см. `vless_connect`).
+pub async fn connect_and_handshake_grpc(
+    cfg: &TransportConfig,
+    id: &Uuid,
+    target: Address,
+    target_port: u16,
+) -> Result<VlessStream<GrpcStream>> {
+    connect_command_grpc_config(cfg, id, Command::Tcp, target, target_port).await
+}
+
+/// Как [`connect_and_handshake_grpc`], но с явной командой VLESS (TCP/UDP).
+pub async fn connect_command_grpc_config(
+    cfg: &TransportConfig,
+    id: &Uuid,
+    command: Command,
+    target: Address,
+    target_port: u16,
+) -> Result<VlessStream<GrpcStream>> {
+    let stream = connect_grpc(cfg).await?;
     vless_connect(stream, id, command, &target, target_port).await
 }
