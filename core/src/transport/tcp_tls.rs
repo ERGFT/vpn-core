@@ -127,33 +127,31 @@ const SERVER_CACHE_STALE: Duration = Duration::from_secs(3600);
 type ServerCache =
     std::sync::Mutex<std::collections::HashMap<String, (Vec<SocketAddr>, std::time::Instant)>>;
 
-fn server_cache() -> &'static ServerCache {
-    static C: std::sync::OnceLock<ServerCache> = std::sync::OnceLock::new();
-    C.get_or_init(Default::default)
+/// Process-wide owner shared by direct connections and TUN bootstrap.
+#[derive(Default)]
+struct ServerAddresses {
+    cache: ServerCache,
+    refreshing: std::sync::Mutex<std::collections::HashSet<(u64, String)>>,
+    generation: AtomicU64,
 }
 
-fn refreshing() -> &'static std::sync::Mutex<std::collections::HashSet<(u64, String)>> {
-    static R: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<(u64, String)>>> =
-        std::sync::OnceLock::new();
-    R.get_or_init(Default::default)
-}
-
-fn server_cache_generation() -> &'static AtomicU64 {
-    static G: AtomicU64 = AtomicU64::new(0);
-    &G
+fn addresses() -> &'static ServerAddresses {
+    static ADDRESSES: std::sync::OnceLock<ServerAddresses> = std::sync::OnceLock::new();
+    ADDRESSES.get_or_init(Default::default)
 }
 
 /// Invalidate cached upstream IPs when the host reports a network change.
 /// The generation also prevents a DNS request started on the old network
 /// from repopulating the cache after invalidation.
 pub fn network_changed() {
-    let mut cache = server_cache()
+    let mut cache = addresses()
+        .cache
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    server_cache_generation().fetch_add(1, Ordering::AcqRel);
+    addresses().generation.fetch_add(1, Ordering::AcqRel);
     cache.clear();
-    drop(cache);
-    refreshing()
+    addresses()
+        .refreshing
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clear();
@@ -187,13 +185,14 @@ pub fn set_tun_resolver(r: Option<Arc<HostResolver>>) {
 pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
     let key = format!("{host}:{port}");
     loop {
-        let generation = server_cache_generation().load(Ordering::Acquire);
-        let cached = server_cache()
+        let generation = addresses().generation.load(Ordering::Acquire);
+        let cached = addresses()
+            .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&key)
             .cloned();
-        if server_cache_generation().load(Ordering::Acquire) != generation {
+        if addresses().generation.load(Ordering::Acquire) != generation {
             continue;
         }
         if let Some((addrs, at)) = &cached {
@@ -207,7 +206,8 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                 let refresh_key = (generation, key.clone());
                 // Одно обновление на имя и поколение сети: запрос DNS,
                 // идущий к этому же серверу, не запустит бесконечный цикл.
-                if refreshing()
+                if addresses()
+                    .refreshing
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .insert(refresh_key.clone())
@@ -215,20 +215,22 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                     let (h, k) = (host.to_string(), key.clone());
                     tokio::spawn(async move {
                         if let Ok(a) = resolve_host(&h, port).await {
-                            let mut cache = server_cache()
+                            let mut cache = addresses()
+                                .cache
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-                            if server_cache_generation().load(Ordering::Acquire) == generation {
+                            if addresses().generation.load(Ordering::Acquire) == generation {
                                 cache.insert(k.clone(), (a, std::time::Instant::now()));
                             }
                         }
-                        refreshing()
+                        addresses()
+                            .refreshing
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .remove(&refresh_key);
                     });
                 }
-                if server_cache_generation().load(Ordering::Acquire) == generation {
+                if addresses().generation.load(Ordering::Acquire) == generation {
                     return Ok(addrs.clone());
                 }
                 continue;
@@ -236,13 +238,14 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
         }
         match resolve_host(host, port).await {
             Ok(addrs) => {
-                if server_cache_generation().load(Ordering::Acquire) != generation {
+                if addresses().generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
-                let mut c = server_cache()
+                let mut c = addresses()
+                    .cache
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if server_cache_generation().load(Ordering::Acquire) != generation {
+                if addresses().generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
                 if c.len() > 64 {
@@ -252,7 +255,7 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                 return Ok(addrs);
             }
             Err(e) => {
-                if server_cache_generation().load(Ordering::Acquire) != generation {
+                if addresses().generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
                 match cached {
