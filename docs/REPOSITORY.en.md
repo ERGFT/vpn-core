@@ -6,6 +6,8 @@ Where to find code, checks, and integration material. The architecture is
 described in [ARCHITECTURE.en.md](ARCHITECTURE.en.md); the full guide index is
 in [README.en.md](README.en.md).
 
+**[Project map](PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
+
 ## Main components
 
 | Path | Purpose |

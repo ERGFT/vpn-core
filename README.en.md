@@ -15,6 +15,8 @@ lifecycle integration; see the [C ABI guide](docs/LIBRARY.en.md).
 [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg?logo=rust)](https://www.rust-lang.org/)
 
+**[Project map](docs/PROJECT_MAP.en.md)** · Trace a connection, inspect dependencies and search modules interactively.
+
 ## Choose your path
 
 | Your goal | Start here |
