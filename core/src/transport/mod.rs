@@ -2,13 +2,13 @@
 pub mod browser_headers;
 pub mod browser_mimic;
 pub mod config;
-pub mod fragment;
+pub use reality_transport::fragment;
 pub mod grpc;
-pub mod h2pool;
+pub use reality_transport::h2pool;
 pub mod httpupgrade;
 pub mod noise;
 pub mod quic;
-pub mod raw;
+pub use reality_transport::raw;
 pub mod tcp_tls;
 pub mod ws;
 pub mod xhttp;

@@ -2648,6 +2648,7 @@ dependencies = [
  "reality-errors",
  "reality-net",
  "reality-relay",
+ "reality-transport",
  "regex",
  "rustls",
  "rustls-pki-types",
@@ -2713,6 +2714,21 @@ name = "reality-relay"
 version = "0.1.0"
 dependencies = [
  "reality-errors",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "reality-transport"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "h2",
+ "rand 0.10.5",
+ "reality-errors",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
 ]

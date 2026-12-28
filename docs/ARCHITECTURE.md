@@ -82,6 +82,7 @@ httpupgrade, xhttp), напрямую или никуда. Сам графиче
 | Каталог | Крейт | Что это |
 |---|---|---|
 | `core/` | `reality-core` (библиотека) | всё ядро: протоколы, транспорты, REALITY, приложение |
+| `crates/transport/` | `reality-transport` | общий пул соединений, границы записей TCP-потока и фрагментация |
 | `bin/client/` | `reality-client` | программа: ключи командной строки, запуск, служба и системный прокси Windows |
 | `bin/fpcheck/` | `fpcheck` | снимает JA3/JA4 того ClientHello, что клиент реально отправляет |
 | `ffi/` | `reality-ffi` (`libreality`) | ядро как библиотека: C ABI для приложений ([LIBRARY.md](LIBRARY.md)) |
@@ -98,7 +99,7 @@ httpupgrade, xhttp), напрямую или никуда. Сам графиче
 | `connection_owner.rs` | доверенные метаданные владельца соединения, передаваемые приложением-хостом |
 | `vless/` | ссылка `vless://` (`uri.rs`), заголовки VLESS (`protocol.rs`), Vision, UDP, XUDP, Mux.Cool |
 | `trojan.rs` | заголовок и UDP-пакеты Trojan |
-| `transport/` | TCP/TLS/REALITY, ws, grpc, httpupgrade, xhttp, общий пул HTTP/2, QUIC, fragment/noises, имитация браузера и заголовки |
+| `transport/` | TCP/TLS/REALITY, ws, grpc, httpupgrade, xhttp, QUIC, noises, имитация браузера и заголовки |
 | `reality/` | REALITY: ключи и SessionId (`auth.rs`), хук в rustls (`hook.rs`), проверка сертификата (`verifier.rs`) |
 | `fingerprint/` | профили и разбор ClientHello браузеров, захват и JA3/JA4 |
 | `socks5/` | SOCKS5 framing, приветствие, логин/пароль и UDP-заголовки |
@@ -885,6 +886,12 @@ SOCKS5 задаётся отдельным sing-box выходом `type: "socks
 
 ## 13. Транспорты
 
+Ядро экспортирует `raw`, `fragment` и `h2pool` из `reality-transport`.
+Внутри проекта этот крейт зависит только от `reality-errors`.
+`vless/dial.rs` выбирает канал и запускает VLESS или Vision.
+`transport/xhttp_settings.rs` проверяет параметры XHTTP.
+`hysteria2_socket.rs` отвечает за смену портов, Salamander и выбор BBR.
+
 `transport/`. `TransportConfig` хранит только общие параметры соединения:
 адрес, сеть, TLS/REALITY, SNI, отпечаток браузера, параметры транспорта,
 корневые сертификаты и fragment. В нём нет UUID, пароля Trojan или VLESS
@@ -1473,7 +1480,7 @@ zashboard, этим не подтверждается.
 **Новый транспорт.**
 
 1. Модуль в `transport/`, вариант `NetworkType`.
-2. Ветки в `transport::dial` и `transport::open`.
+2. Ветки в `vless::dial::dial_config` и `transport::open`.
 3. Разбор параметров ссылки в `vless/uri.rs` (неизвестный параметр —
    ошибка).
 4. Интероп-тест против Xray.

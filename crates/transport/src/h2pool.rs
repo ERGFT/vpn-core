@@ -29,8 +29,8 @@ use h2::client::SendRequest;
 use rand::RngExt;
 use tokio::sync::OnceCell;
 
-use crate::error::{Error, Result};
-use crate::transport::xhttp_settings::Range;
+use crate::Range;
+use reality_errors::{Error, Result};
 
 /// Уменьшить счётчик на 1, если он больше нуля (без `fetch_update`: в
 /// новых Rust он переименован в `try_update`, которого нет в MSRV).
