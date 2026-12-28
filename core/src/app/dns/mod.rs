@@ -24,10 +24,12 @@
 
 pub mod cache;
 pub mod fakeip;
+mod policy;
 pub mod upstream;
+pub use policy::{DnsConfig, DnsRuleConfig, DnsServerConfig, FakeIpConfig, Strategy};
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -35,11 +37,9 @@ use std::time::Duration;
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::{A, AAAA};
 use hickory_proto::rr::{Name, RData, Record, RecordType};
-use serde::Deserialize;
 
-use super::access::IpNet;
+use super::matchers::{DomainLists, DomainSet, GeoFiles};
 use super::outbound::Outbound;
-use super::rules::{DomainLists, DomainSet, GeoFiles};
 use crate::error::{Error, Result};
 use cache::Cache;
 use fakeip::{FakeIp, Reverse};
@@ -52,94 +52,15 @@ const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// TTL ответов fake-IP: программа не должна надолго запоминать адрес.
 const FAKE_TTL: u32 = 1;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Strategy {
-    #[default]
-    PreferIpv4,
-    PreferIpv6,
-    Ipv4Only,
-    Ipv6Only,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DnsServerConfig {
-    pub tag: String,
-    /// `1.1.1.1`, `udp://…`, `tcp://…`, `tls://…`, `https://…/dns-query`,
-    /// `local` (системный), `fakeip`.
-    pub address: String,
-    /// Через какой выход ходить к серверу (по умолчанию — `route.final`,
-    /// обычно сервер VLESS: так запросы не видны в локальной сети).
-    pub detour: Option<String>,
-    /// Свои корневые сертификаты для tls:// и https://.
-    pub ca_file: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DnsRuleConfig {
-    #[serde(default)]
-    pub domain: Vec<String>,
-    #[serde(default)]
-    pub domain_suffix: Vec<String>,
-    #[serde(default)]
-    pub domain_keyword: Vec<String>,
-    #[serde(default)]
-    pub domain_regex: Vec<String>,
-    #[serde(default)]
-    pub geosite: Vec<String>,
-    /// tag наборов из `route.rule_set` (берутся только домены).
-    #[serde(default)]
-    pub rule_set: Vec<String>,
-    /// tag сервера.
-    pub server: String,
-    /// Переопределение общей стратегии только для этого правила.
-    #[serde(default)]
-    pub strategy: Option<Strategy>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FakeIpConfig {
-    pub inet4_range: Option<IpNet>,
-    /// IPv6-диапазон; `"none"` не поддерживается — просто уберите
-    /// AAAA стратегией `ipv4_only`.
-    pub inet6_range: Option<IpNet>,
-    /// Файл, где таблица fake-IP живёт между перезапусками.
-    pub cache_file: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DnsConfig {
-    #[serde(default)]
-    pub servers: Vec<DnsServerConfig>,
-    #[serde(default)]
-    pub rules: Vec<DnsRuleConfig>,
-    /// Сервер по умолчанию; не задан — первый.
-    #[serde(rename = "final")]
-    pub final_: Option<String>,
-    /// Явный сервер для имён транспорта при внешнем TUN; расширение vpn-core.
-    pub bootstrap: Option<String>,
-    pub fakeip: Option<FakeIpConfig>,
-    #[serde(default)]
-    pub strategy: Strategy,
-    /// Сколько ответов держать в кеше (по умолчанию 4096; 0 — без кеша).
-    pub cache_size: Option<usize>,
-}
-
 pub struct Dns {
     servers: Vec<Arc<Upstream>>,
-    rules: Vec<(DomainSet, usize, Option<Strategy>)>,
-    final_: usize,
+    policy: policy::Policy,
     bootstrap: Option<usize>,
     cache: Option<Cache>,
     fakeip: Option<Arc<FakeIp>>,
     /// Настройки fake-IP — чтобы при перечитывании настроек сохранить ту
     /// же таблицу (выданные адреса остаются действительными).
     fakeip_key: String,
-    strategy: Strategy,
     network_generation: AtomicU64,
 }
 
@@ -315,14 +236,18 @@ impl Dns {
         };
         let cache_size = cfg.cache_size.unwrap_or(4096);
         Ok(Dns {
+            policy: policy::Policy {
+                rules,
+                final_,
+                strategy: cfg.strategy,
+                fake: servers.iter().map(|s| s.is_fake()).collect(),
+            },
             servers,
-            rules,
-            final_,
             bootstrap,
             cache: (cache_size > 0).then(|| Cache::new(cache_size)),
             fakeip,
             fakeip_key,
-            strategy: cfg.strategy,
+
             network_generation: AtomicU64::new(0),
         })
     }
@@ -335,19 +260,8 @@ impl Dns {
 
     /// Сервер и стратегия выбираются одним первым совпавшим правилом.
     fn policy(&self, name: &str, allow_fake: bool) -> (&Arc<Upstream>, Strategy) {
-        for (set, idx, strategy) in &self.rules {
-            let s = &self.servers[*idx];
-            if set.matches(name) && (allow_fake || !s.is_fake()) {
-                return (s, strategy.unwrap_or(self.strategy));
-            }
-        }
-        let f = &self.servers[self.final_];
-        if allow_fake || !f.is_fake() {
-            return (f, self.strategy);
-        }
-        let real = self.servers.iter().find(|s| !s.is_fake());
-        #[allow(clippy::expect_used, reason = "инвариант: проверено при сборке")]
-        (real.expect("проверено при сборке"), self.strategy)
+        let (index, strategy) = self.policy.select(name, allow_fake);
+        (&self.servers[index], strategy)
     }
 
     /// Серверы, заданные именем (их адреса нужно узнать до включения TUN).
