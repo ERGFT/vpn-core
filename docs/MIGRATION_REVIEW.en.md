@@ -32,7 +32,7 @@ In [app_api](../core/tests/app_api.rs), check rejection of a busy port, survival
 ## Remaining boundaries
 
 - The host reports network changes. Real Wi-Fi and cellular transitions, OS permissions and routes need device checks.
-- Each C SDK handle has its own server-address cache and HTTP/2 and HTTP/3 pools. Unregistered Rust runtimes share the default caches. Socket protection and UID callbacks remain process-wide.
+- Each C SDK handle has its own server-address cache and HTTP/2 and HTTP/3 pools. Unregistered Rust runtimes share the default caches. Legacy `rc_start` uses process callbacks. Use `rc_start_isolated` for private socket protection and UID lookup.
 - Binding occurs before publication and cannot prove upstream reachability. TUN and API changes require a restart.
 - Build and compatibility checks do not measure speed improvements or substitute for an independent security audit.
 

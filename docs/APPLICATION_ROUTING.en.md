@@ -39,7 +39,7 @@ the callback duration. Negative and out-of-range UIDs are rejected.
 
 The callback runs once per new TUN TCP/UDP flow, only when UID rules exist.
 It is not per-packet, does not cache ownership indefinitely by port, and is not
-used for SOCKS/HTTP or internal DNS/health flows. This is process-global. The
+used for SOCKS/HTTP or internal DNS/health flows. Legacy `rc_start` uses process callbacks. Use `rc_start_isolated` for private socket protection and UID lookup. The
 callback runs synchronously on a core thread and may be called concurrently
 from multiple threads, so the callback and shared state must be thread-safe.
 Do not block a core thread, make network requests or unwind exceptions through
