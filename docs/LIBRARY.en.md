@@ -216,7 +216,7 @@ rc_stop(core);
   connections. On error the previous config keeps working. The response is
   `{"notes": […]}`: what takes effect only after a restart.
 - **`rc_network_changed(core)`** — report a network change detected by the
-  embedding host. New requests use fresh DNS sessions and shared HTTP/2 and HTTP/3 pools. The core clears its DNS and server-address caches, cancels
+  embedding host. Each handle owns a separate server-address cache and HTTP/2 and HTTP/3 pools. Notify each affected handle separately. The core clears its DNS and server-address caches, cancels
   tracked TCP/UDP sessions, notifies active outbounds, and keeps its inbounds
   and current config running. Hysteria 2 closes its shared QUIC session; the
   next request establishes a fresh authenticated session. New connections

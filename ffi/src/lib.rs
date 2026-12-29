@@ -47,6 +47,7 @@ fn tun_fd_handle(fd: &Option<FfiTunFd>) -> Option<FfiTunFd> {
 /// Запущенное ядро.
 pub struct RcCore {
     rt: Option<tokio::runtime::Runtime>,
+    _transport: Box<dyn Send + Sync>,
     running: Option<Running>,
     api: Arc<Api>,
     /// Папка для относительных путей в настройках.
@@ -363,12 +364,15 @@ pub unsafe extern "C" fn rc_start(
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
+        let transport = reality_core::transport::bind_runtime(rt.handle())
+            .ok_or("transport runtime already registered")?;
         let running = rt
             .block_on(async { App::build(&cfg)?.start().await })
             .map_err(|e| e.to_string())?;
         let api = Api::embedded(running.tracker().clone(), running.controller());
         Ok(RcCore {
             rt: Some(rt),
+            _transport: Box::new(transport),
             running: Some(running),
             api,
             base,
@@ -549,6 +553,11 @@ pub unsafe extern "C" fn rc_network_changed(core: *mut RcCore) -> c_int {
         let Some(running) = core.running.as_ref() else {
             return -1;
         };
+        // This call originates on the host thread, outside Tokio.
+        let Some(rt) = core.rt.as_ref() else {
+            return -1;
+        };
+        let _entered = rt.enter();
         running.network_changed();
         0
     }))
@@ -931,6 +940,59 @@ pub unsafe extern "C" fn rc_free_string(s: *mut c_char) {
 #[cfg(test)]
 mod health_tests {
     use std::ffi::CString;
+
+    #[test]
+    fn sdk_runtime_isolates_pools_on_host_network_change_and_stop() {
+        use reality_core::transport::h2pool::{self, Limits};
+        use std::{future::Future, pin::Pin, ptr};
+
+        #[derive(Clone)]
+        struct Sender(u8);
+        impl h2pool::Sender for Sender {
+            fn ready(self) -> Pin<Box<dyn Future<Output = Result<Self, String>> + Send>> {
+                Box::pin(async move { Ok(self) })
+            }
+        }
+        let cfg = CString::new(r#"{"inbounds":[{"type":"socks","listen":"127.0.0.1","listen_port":0}],"outbounds":[{"type":"direct","tag":"direct"}]}"#).unwrap();
+        let start = || {
+            // SAFETY: cfg lives through the call and no external fd is supplied.
+            let core = unsafe { super::rc_start(cfg.as_ptr(), ptr::null(), -1, ptr::null_mut()) };
+            assert!(!core.is_null());
+            core
+        };
+        let a = start();
+        let b = start();
+        let pooled = |core: *mut super::RcCore, id| {
+            // SAFETY: this test serializes calls on both live handles.
+            let rt = unsafe { &*core }.rt.as_ref().unwrap();
+            rt.block_on(async move {
+                tokio::spawn(async move {
+                    h2pool::acquire("same-key", &Limits::UNLIMITED, move || {
+                        Box::pin(
+                            async move { Ok((Sender(id), Box::pin(std::future::pending()) as _)) },
+                        )
+                    })
+                    .await
+                    .unwrap()
+                    .sender()
+                    .0
+                })
+                .await
+                .unwrap()
+            })
+        };
+        assert_eq!(pooled(a, 1), 1);
+        assert_eq!(pooled(b, 2), 2);
+        // SAFETY: both handles are live and used sequentially until stopped.
+        unsafe {
+            assert_eq!(super::rc_network_changed(a), 0);
+            assert_eq!(pooled(a, 3), 3);
+            assert_eq!(pooled(b, 4), 2);
+            super::rc_stop(a);
+            assert_eq!(pooled(b, 5), 2);
+            super::rc_stop(b);
+        }
+    }
 
     #[test]
     fn null_handle_is_not_alive() {

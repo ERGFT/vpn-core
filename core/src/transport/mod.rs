@@ -25,6 +25,16 @@ use crate::error::Result;
 
 pub use config::{NetworkType, RealityParams, Security, TransportConfig};
 
+/// Bind private HTTP pools and server addresses before starting a dedicated
+/// runtime's first client. Keep the guard alive through shutdown. A second
+/// registration for the same runtime is rejected.
+pub fn bind_runtime(handle: &tokio::runtime::Handle) -> Option<impl Send + Sync + 'static> {
+    Some((
+        h2pool::bind_runtime(handle)?,
+        tcp_tls::bind_runtime(handle)?,
+    ))
+}
+
 pub use reality_net::AsyncStream;
 
 /// Поднять транспорт из ссылки (TLS/REALITY и ws, grpc, httpupgrade,
