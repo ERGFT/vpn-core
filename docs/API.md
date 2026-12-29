@@ -132,7 +132,7 @@ curl -N -H "$T" "http://127.0.0.1:9090/logs?level=warning"
 |---|---|
 | `/events` | свои события: `connection_open` (поля — как в `/connections`), `connection_close` (итог трафика, длительность), `group_switch` (группа сменила участника: сама или вручную), `group_check` (задержки после проверки), `subscription_update` (число серверов или ошибка), `reload`, `mode_change`; `lagged` — клиент не успевал, часть событий пропущена (перечитайте `/connections`) |
 | `/traffic` | раз в секунду: `up`, `down` — байт за секунду, `upTotal`, `downTotal` — всего |
-| `/memory` | раз в секунду: `inuse` — память процесса, байт; `oslimit` всегда `0` |
+| `/memory` | раз в секунду: `inuse` — память всего процесса в байтах (RSS на Android и Linux, рабочий набор на Windows, `0` при недоступности). `oslimit` всегда `0` |
 | `/logs?level=info` | журнал: `{"type": "warning", "payload": "…"}`; `level` — `debug`, `info`, `warning`, `error`; подробнее, чем пишется в журнал (`RUST_LOG`), не бывает |
 | `/connections` (только WebSocket) | раз в `interval` мс (по умолчанию 1000) — то же, что `GET /connections` |
 
