@@ -55,6 +55,8 @@ pub(crate) mod hysteria2_transport;
 #[cfg(feature = "hysteria2")]
 pub(crate) mod hysteria2_udp;
 pub mod net_protect;
+#[cfg(feature = "openvpn")]
+pub mod openvpn;
 pub mod reality;
 pub mod redact;
 pub mod relay;
