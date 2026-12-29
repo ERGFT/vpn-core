@@ -47,7 +47,7 @@ fn tun_fd_handle(fd: &Option<FfiTunFd>) -> Option<FfiTunFd> {
 /// Запущенное ядро.
 pub struct RcCore {
     rt: Option<tokio::runtime::Runtime>,
-    _transport: Box<dyn Send + Sync>,
+    _runtime_state: Box<dyn Send + Sync>,
     running: Option<Running>,
     api: Arc<Api>,
     /// Папка для относительных путей в настройках.
@@ -366,13 +366,14 @@ pub unsafe extern "C" fn rc_start(
             .map_err(|e| e.to_string())?;
         let transport = reality_core::transport::bind_runtime(rt.handle())
             .ok_or("transport runtime already registered")?;
+        let logs = events::bind_logs(rt.handle()).ok_or("log runtime already registered")?;
         let running = rt
             .block_on(async { App::build(&cfg)?.start().await })
             .map_err(|e| e.to_string())?;
         let api = Api::embedded(running.tracker().clone(), running.controller());
         Ok(RcCore {
             rt: Some(rt),
-            _transport: Box::new(transport),
+            _runtime_state: Box::new((transport, logs)),
             running: Some(running),
             api,
             base,
@@ -741,7 +742,10 @@ pub unsafe extern "C" fn rc_set_log_callback(
     let user = User(user);
     let gate = Arc::new(CallbackGate::new());
     let task_gate = gate.clone();
-    let mut l = events::subscribe_logs();
+    let mut l = {
+        let _entered = rt.enter();
+        events::subscribe_logs()
+    };
     let task = rt.spawn(async move {
         loop {
             match l.rx.recv().await {

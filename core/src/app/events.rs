@@ -8,14 +8,12 @@
 //! событие даже не собирается — на пути соединения это одно атомарное
 //! чтение.
 //!
-//! Журнал ([`LogLayer`]) — общий на процесс, как и сам `tracing`: слой
-//! добавляется к подписчику журнала программы и отдаёт в API то, что
-//! пишется в журнал (уровень задаёт `RUST_LOG`; `?level=` в API только
-//! сужает).
+//! Слой журнала общий для процесса. В C SDK каждый экземпляр получает
+//! сообщения своей среды Tokio. Вне таких сред действует общая шина.
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -148,17 +146,26 @@ struct LogBus {
     listeners: Arc<AtomicUsize>,
 }
 
-fn log_bus() -> &'static LogBus {
-    static BUS: OnceLock<LogBus> = OnceLock::new();
-    BUS.get_or_init(|| LogBus {
-        tx: broadcast::channel(CAPACITY).0,
-        listeners: Arc::new(AtomicUsize::new(0)),
-    })
+impl Default for LogBus {
+    fn default() -> Self {
+        Self {
+            tx: broadcast::channel(CAPACITY).0,
+            listeners: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+}
+
+static LOGS: LazyLock<reality_transport::runtime::RuntimeLocal<LogBus>> =
+    LazyLock::new(Default::default);
+
+/// Register a dedicated log bus before starting the SDK runtime's client.
+pub fn bind_logs(handle: &tokio::runtime::Handle) -> Option<impl Send + Sync + 'static> {
+    LOGS.bind(handle)
 }
 
 /// Подписаться на журнал.
 pub fn subscribe_logs() -> Listener<Arc<LogLine>> {
-    let b = log_bus();
+    let b = LOGS.current();
     Listener::new(b.tx.subscribe(), b.listeners.clone())
 }
 
@@ -172,7 +179,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for LogLayer {
         event: &tracing::Event<'_>,
         _ctx: tracing_subscriber::layer::Context<'_, S>,
     ) {
-        let bus = log_bus();
+        let bus = LOGS.current();
         if bus.listeners.load(Ordering::Relaxed) == 0 {
             return;
         }
@@ -258,6 +265,38 @@ pub fn memory_in_use() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sdk_runtime_isolates_log_subscriptions() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let a = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let b = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _first = bind_logs(a.handle()).unwrap();
+        let _second = bind_logs(b.handle()).unwrap();
+        let mut first = a.block_on(async { subscribe_logs() });
+        let mut second = b.block_on(async { subscribe_logs() });
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(LogLayer), || {
+            a.block_on(async { tracing::info!("first runtime") });
+            b.block_on(async { tracing::info!("second runtime") });
+        });
+        assert!(first
+            .rx
+            .try_recv()
+            .unwrap()
+            .payload
+            .contains("first runtime"));
+        assert!(second
+            .rx
+            .try_recv()
+            .unwrap()
+            .payload
+            .contains("second runtime"));
+        assert!(first.rx.is_empty() && second.rx.is_empty());
+    }
 
     #[test]
     fn emit_only_with_listeners() {
