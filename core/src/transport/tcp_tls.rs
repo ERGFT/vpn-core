@@ -20,6 +20,7 @@ use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::TlsConnector;
 
+use super::tls_policy;
 use crate::error::{Error, Result};
 use crate::fingerprint::CaptureFirstBytes;
 use crate::reality::{RealityCertVerifier, RealityHook};
@@ -57,10 +58,13 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 /// Обёртка таймаута вокруг TLS-рукопожатия с понятной ошибкой.
 async fn with_handshake_timeout<T>(
     what: &str,
-    fut: impl std::future::Future<Output = std::io::Result<T>>,
-) -> Result<T> {
+    fut: impl std::future::Future<Output = std::io::Result<TlsStream<T>>>,
+) -> Result<TlsStream<T>> {
     match tokio::time::timeout(HANDSHAKE_TIMEOUT, fut).await {
-        Ok(Ok(v)) => Ok(v),
+        Ok(Ok(v)) => {
+            tls_policy::check(v.get_ref().1)?;
+            Ok(v)
+        }
         Ok(Err(e)) => Err(Error::Io(e)),
         Err(_) => Err(Error::Protocol(format!(
             "{what}: сервер не завершил TLS-рукопожатие за {} с",
@@ -501,7 +505,15 @@ fn build_client_config(
     roots: RootCertStore,
     alpn: Vec<Vec<u8>>,
     browser: crate::fingerprint::Browser,
-) -> ClientConfig {
+) -> Result<ClientConfig> {
+    if tls_policy::hybrid_required() {
+        // Use the standard TLS 1.3 profile with just the required group.
+        let mut config = tls_policy::builder()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols = alpn;
+        return Ok(config);
+    }
     // ClientHello как у браузера `browser` (по умолчанию Chrome): порядок
     // cipher suites задаёт провайдер, остальное — профиль (см.
     // `fingerprint::profiles`). Провайдер — тот же aws-lc-rs, только с
@@ -522,7 +534,7 @@ fn build_client_config(
         .with_no_client_auth();
     config.alpn_protocols = alpn;
     crate::fingerprint::profiles::apply(&mut config, browser, false);
-    config
+    Ok(config)
 }
 
 /// DNS over TLS/HTTPS использует штатные расширения rustls. Профиль Chrome
@@ -537,7 +549,12 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     ensure_crypto_provider();
-    let mut config = ClientConfig::builder()
+    let builder = if tls_policy::hybrid_required() {
+        tls_policy::builder()?
+    } else {
+        ClientConfig::builder()
+    };
+    let mut config = builder
         .with_root_certificates(roots.unwrap_or_else(default_root_store))
         .with_no_client_auth();
     config.alpn_protocols = alpn;
@@ -560,7 +577,7 @@ where
         roots.unwrap_or_else(default_root_store),
         alpn,
         crate::fingerprint::Browser::Chrome,
-    );
+    )?;
     connect_over(stream, server_name, config).await
 }
 
@@ -592,7 +609,7 @@ async fn connect_tls_inner(
 
     let mut tcp = connect_tcp(cfg).await?;
     tcp.set_record_aligned(record_aligned);
-    let config = build_client_config(roots, alpn, cfg.browser);
+    let config = build_client_config(roots, alpn, cfg.browser)?;
     let connector = TlsConnector::from(Arc::new(config));
     let server_name =
         ServerName::try_from(cfg.tls_server_name().to_string()).map_err(Error::InvalidDnsName)?;
@@ -651,7 +668,7 @@ pub async fn connect_tls_capturing_client_hello(
     let tcp = connect_tcp_stream(cfg).await?;
     let captured_tcp = CaptureFirstBytes::new(tcp, CLIENT_HELLO_CAPTURE_CAP);
 
-    let config = build_client_config(roots_for(cfg), default_alpn(cfg), cfg.browser);
+    let config = build_client_config(roots_for(cfg), default_alpn(cfg), cfg.browser)?;
     let connector = TlsConnector::from(Arc::new(config));
     let server_name =
         ServerName::try_from(cfg.tls_server_name().to_string()).map_err(Error::InvalidDnsName)?;
@@ -703,10 +720,8 @@ fn reality_client_config_inner(
         verifier = verifier.with_browser_fallback(roots)?;
     }
 
-    let provider = crate::fingerprint::profiles::order_cipher_suites(
-        rustls::crypto::aws_lc_rs::default_provider(),
-        browser,
-    );
+    let provider =
+        crate::fingerprint::profiles::order_cipher_suites(tls_policy::provider(), browser);
     #[allow(
         clippy::expect_used,
         reason = "инвариант: набор шифров провайдера aws-lc-rs непуст"
