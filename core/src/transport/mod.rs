@@ -10,6 +10,8 @@ pub mod noise;
 pub mod quic;
 pub use reality_transport::raw;
 pub mod tcp_tls;
+mod tls_policy;
+pub use tls_policy::{bind_hybrid_runtime, hybrid_required};
 pub mod ws;
 pub mod xhttp;
 mod xhttp_settings;

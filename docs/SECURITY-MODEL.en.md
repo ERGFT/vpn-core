@@ -77,6 +77,12 @@ The history and scope of the internal review are documented in [PLAN.en.md, “S
 - **A UDP association is used only by its owner** (IP and port), not by any
   process on the same machine.
 
+### Hybrid TLS key exchange
+
+Rust embedders can call `reality_core::transport::bind_hybrid_runtime` instead of `bind_runtime` on a fresh dedicated Tokio runtime, before building any clients. Check registration and hold the guard through shutdown. It creates private transport pools. The default still allows classical peers.
+
+In the strict runtime, the core TLS and QUIC builders require TLS 1.3 with X25519MLKEM768. Ordinary TLS uses the standard rustls profile. TCP TLS streams (including REALITY) are checked before being returned. Debug logging reports the negotiated TLS version and group, without keys. QUIC restricts the provider to the hybrid group. The policy covers encrypted DNS using these builders. It does not change peer authentication, prevent selection of a different outbound, upgrade plaintext or cover separate TLS implementations. Direct users of raw client configurations must verify negotiation themselves.
+
 ## If an attacker is on the same Wi-Fi network
 
 What they **cannot** do (with `security=reality` or `tls`):
