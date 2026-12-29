@@ -3,6 +3,7 @@
 """Render narrowly typed facts. Stop if the source shape or unit changes."""
 from functools import lru_cache
 import json
+import tomllib
 from math import prod
 import re
 
@@ -53,6 +54,34 @@ def limits(en):
     return "\n".join(lines)
 
 
+def build_matrix(en):
+    """Report the actual package defaults and forwarding flags for independent builds."""
+    packages = ("core", "bin/client", "ffi")
+    manifests = [tomllib.loads(source(f"{p}/Cargo.toml")) for p in packages]
+    features = [m["features"] for m in manifests]
+    for m in manifests[1:]:
+        dep = m["dependencies"]["reality-core"]
+        if dep.get("default-features", True) or dep.get("features"):
+            raise ValueError(f"{m['package']['name']} enables implicit core features")
+    rows = ["| Cargo feature | reality-core | reality-client | reality-ffi |",
+            "|---|---|---|---|"]
+    for flag in sorted(set(features[0]) - {"default"}):
+        cells = []
+        for i, flags in enumerate(features):
+            if i and f"reality-core/{flag}" not in flags.get(flag, []):
+                cells.append("—")
+            elif flag in flags["default"]:
+                cells.append("default" if en else "по умолчанию")
+            else:
+                cells.append("opt-in" if en else "по выбору")
+        rows.append(f"| `{flag}` | " + " | ".join(cells) + " |")
+    intro = ("Build each package separately. A dash means that the package does not expose "
+             "a matching Cargo flag. See [build examples](FEATURES.en.md).") if en else (
+             "Собирайте каждый пакет отдельно. Прочерк означает, что пакет не предоставляет "
+             "одноимённый флаг Cargo. См. [примеры сборки](FEATURES.md).")
+    return "\n".join([intro, "", *rows])
+
+
 def outbounds(en):
     path = "core/src/app/outbound_factory.rs"
     kinds = re.findall(r"^ +OutboundKind::(\w+) =>", source(path).split("fn build_proxy(")[1]
@@ -64,7 +93,7 @@ def outbounds(en):
         raise ValueError("Check build_proxy match arms")
     names = ", ".join(labels[k] for k in kinds)
     if en:
-        return (f"The [proxy factory](../{path}) constructs outbounds for {names}. "
+        return (f"The [proxy factory](../{path}) can build the following outbounds when enabled — {names}. "
                 "See [features](FEATURES.en.md) for experimental status and tested combinations.")
-    return (f"[Фабрика](../{path}) создаёт выходы для {names}. "
+    return (f"[Фабрика](../{path}) с учётом флагов сборки создаёт выходы для {names}. "
             "Экспериментальные возможности и проверенные сочетания указаны в [матрице](FEATURES.md).")

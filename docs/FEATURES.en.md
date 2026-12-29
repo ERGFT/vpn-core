@@ -34,7 +34,7 @@ Build with `cargo build -p reality-ffi --locked --no-default-features --features
 
 Enable the Rust module with `cargo build --locked -p reality-core --no-default-features --features openvpn`. Building requires CMake, C++ and libclang. For Android, set the NDK, `ANDROID_PLATFORM` and system include paths for bindgen. Default builds exclude the native library.
 
-Implement [Platform](../core/src/openvpn.rs) for socket protection, L3 setup from server options, packet delivery and events. Pass a self-contained `.ovpn` to `Session::prepare` and supply `credentials` if required. Run blocking `connect` on a worker thread and keep a clone for `send`, `network_changed` and `stop`. The app owns addresses, DNS and routes. This experimental interface is Rust only. Testing covers profile evaluation and the disconnected state. Server traffic and system TUN remain unverified.
+Implement [Platform](../core/src/openvpn.rs) for socket protection, L3 setup from server options, packet delivery and events. Pass a self-contained `.ovpn` to `Session::prepare` and supply `credentials` if required. Run blocking `connect` on a worker thread and keep a clone for `send`, `network_changed` and `stop`. The app owns addresses, DNS and routes. This experimental interface is Rust only. CI covers profile evaluation and the disconnected state. An Android x86_64 emulator connected over loopback TCP to OpenVPN 2.7.10 with a null device. The server recorded a data frame. Return IP traffic and system TUN remain unverified.
 
 ## Features
 

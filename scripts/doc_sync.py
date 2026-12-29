@@ -81,7 +81,7 @@ def outputs():
             text = region(read(name), key, value)
             if topic == "ARCHITECTURE":
                 text = region(text, "limits", doc_facts.limits(en))
-                text = region(text, "outbounds", doc_facts.outbounds(en))
+                text = region(text, "outbounds", doc_facts.outbounds(en) + "\n\n" + doc_facts.build_matrix(en))
             yield name, text
 
 
