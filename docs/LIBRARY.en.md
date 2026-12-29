@@ -182,6 +182,7 @@ rc_free_string(proxies);
 rc_stop(core);
 ```
 
+- The root [configuration option](CONFIG.en.md) `require_hybrid_tls` enables strict hybrid key exchange on built-in TLS and QUIC paths per SDK handle. Rust code constructing `Config` directly should set this new field (default false). For true, register `transport::bind_hybrid_runtime` before building the app and keep its guard through shutdown.
 - **`rc_start(config, base_dir, tun_fd, &err)`**:
   - `config` — the supported subset of sing-box or Xray JSON, as for
     `reality-client --config` ([format guide](https://github.com/ERGFT/vpn-core/blob/main/docs/CONFIG.en.md)); full upstream compatibility is not claimed;

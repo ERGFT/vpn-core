@@ -137,6 +137,7 @@ pub fn parse(root: &Obj<'_>) -> Result<Config> {
         outbounds.push(RawOutboundConfig::new(HIJACK_DNS, OutboundKind::Dns).finish()?);
     }
     Ok(Config {
+        require_hybrid_tls: root.bool("require_hybrid_tls")?.unwrap_or(false),
         inbounds,
         outbounds,
         route,

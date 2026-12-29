@@ -200,6 +200,7 @@ fn config_from_args(args: &Args) -> Result<Config> {
         (a, None) => (a.clone(), None),
     };
     Ok(Config {
+        require_hybrid_tls: false,
         inbounds: vec![InboundConfig {
             kind: InboundKind::Mixed,
             tag: None,
@@ -291,15 +292,17 @@ fn runtime() -> Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
-/// Выполнить `f` в новом рантайме и остановить его не дольше чем за 2 с.
+/// Запустить клиент в новом рантайме и остановить его не дольше чем за 2 с.
 /// Обычное уничтожение рантайма ждёт все `spawn_blocking` (системный
 /// резолвер и т.п.) сколько угодно — служба Windows тогда не
 /// останавливалась за отведённое диспетчером время.
-fn block_on<F: std::future::Future>(f: F) -> Result<F::Output> {
+fn run_client(args: Args, stop: impl std::future::Future<Output = ()>) -> Result<()> {
+    // Drop the transport policy only after the workers have stopped.
+    let mut policy = None;
     let rt = runtime()?;
-    let r = rt.block_on(f);
+    let r = rt.block_on(run(args, stop, &mut policy));
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
-    Ok(r)
+    r
 }
 
 /// Секрет (ссылка сервера или логин:пароль) передан в командной строке —
@@ -342,9 +345,9 @@ fn main() -> Result<()> {
         }
         if args.service {
             return winservice::run_as_service(move |stop| {
-                block_on(run(args, async {
+                run_client(args, async {
                     let _ = stop.await;
-                }))?
+                })
             });
         }
     }
@@ -360,10 +363,14 @@ fn main() -> Result<()> {
              (examples/reality-client.service)"
         );
     }
-    block_on(run(args, shutdown_signal()))?
+    run_client(args, shutdown_signal())
 }
 
-async fn run(args: Args, stop: impl std::future::Future<Output = ()>) -> Result<()> {
+async fn run(
+    args: Args,
+    stop: impl std::future::Future<Output = ()>,
+    policy: &mut Option<Box<dyn Send + Sync>>,
+) -> Result<()> {
     if args.tun_cleanup {
         #[cfg(windows)]
         set_lock_dir()?;
@@ -383,6 +390,12 @@ async fn run(args: Args, stop: impl std::future::Future<Output = ()>) -> Result<
         }
         None => config_from_args(&args)?,
     };
+    if cfg.require_hybrid_tls {
+        *policy = Some(Box::new(
+            reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current())
+                .context("could not register hybrid TLS runtime")?,
+        ));
+    }
     let app = App::build(&cfg)?;
     if args.check {
         println!("настройки в порядке");

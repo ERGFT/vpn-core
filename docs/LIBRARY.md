@@ -180,6 +180,7 @@ rc_free_string(proxies);
 rc_stop(core);
 ```
 
+- Корневой [параметр настроек](CONFIG.md) `require_hybrid_tls` включает обязательный гибридный обмен для встроенных TLS и QUIC конкретного экземпляра SDK. При создании `Config` в Rust укажите новое поле (по умолчанию false). Для true зарегистрируйте `transport::bind_hybrid_runtime` до сборки приложения и держите возвращённый объект до завершения работы.
 - **`rc_start(config, base_dir, tun_fd, &err)`** — настройки текстом:
   поддерживаемое подмножество JSON sing-box или Xray, как для
   `reality-client --config` ([справочник форматов](https://github.com/ERGFT/vpn-core/blob/main/docs/CONFIG.md)); полная совместимость с upstream не обещается.
