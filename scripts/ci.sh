@@ -118,7 +118,7 @@ if [[ $QUICK -eq 0 ]]; then
 
     SB="${SING_BOX_BIN:-$ROOT/target/sing-box/sing-box}"
     if [[ -x "$SB" ]]; then
-        step "TUIC v5 against sing-box" env SING_BOX_BIN="$SB" cargo test --locked -p reality-core --no-default-features --features tuic --test interop_singbox -- --ignored
+        step "TUIC v5 and AnyTLS against sing-box" env SING_BOX_BIN="$SB" cargo test --locked -p reality-core --no-default-features --features tuic,anytls --test interop_singbox -- --ignored
         step "наборы правил .srs против sing-box" env SING_BOX_BIN="$SB" \
             SING_BOX_SRS_SAMPLES="$ROOT/target/sing-box/samples" \
             cargo test -q -p reality-core --test app_ruleset -- --nocapture

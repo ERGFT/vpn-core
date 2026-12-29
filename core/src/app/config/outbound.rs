@@ -20,6 +20,7 @@ pub(crate) enum OutboundSettings {
     Vless(VlessConfig),
     Trojan(TrojanConfig),
     Hysteria2(Hysteria2OutboundConfig),
+    Anytls(SecretSource),
     Tuic(SecretSource),
     Vmess(SecretSource),
     Shadowsocks(ShadowsocksOutboundConfig),
@@ -187,6 +188,7 @@ impl OutboundConfig {
             OutboundSettings::Vless(_) => OutboundKind::Vless,
             OutboundSettings::Trojan(_) => OutboundKind::Trojan,
             OutboundSettings::Hysteria2(_) => OutboundKind::Hysteria2,
+            OutboundSettings::Anytls(_) => OutboundKind::Anytls,
             OutboundSettings::Tuic(_) => OutboundKind::Tuic,
             OutboundSettings::Vmess(_) => OutboundKind::Vmess,
             OutboundSettings::Shadowsocks(_) => OutboundKind::Shadowsocks,
@@ -231,6 +233,13 @@ impl OutboundConfig {
         }
     }
 
+    #[cfg(feature = "anytls")]
+    pub(crate) fn anytls_link(&self) -> Option<&SecretSource> {
+        match &self.settings {
+            OutboundSettings::Anytls(link) => Some(link),
+            _ => None,
+        }
+    }
     #[cfg(feature = "tuic")]
     pub(crate) fn tuic_link(&self) -> Option<&SecretSource> {
         match &self.settings {
@@ -316,6 +325,7 @@ impl OutboundConfig {
                 .into_iter()
                 .chain(v.ca_file.iter())
                 .collect(),
+            OutboundSettings::Anytls(link) => secret_path(link).into_iter().collect(),
             OutboundSettings::Tuic(link) => secret_path(link).into_iter().collect(),
             OutboundSettings::Vmess(link) => secret_path(link).into_iter().collect(),
             OutboundSettings::Shadowsocks(v) => secret_path(&v.link).into_iter().collect(),
@@ -346,6 +356,7 @@ impl OutboundConfig {
                 visit_secret_path(&mut v.link, f);
                 visit_optional_path(&mut v.ca_file, f);
             }
+            OutboundSettings::Anytls(link) => visit_secret_path(link, f),
             OutboundSettings::Tuic(link) => visit_secret_path(link, f),
             OutboundSettings::Vmess(link) => visit_secret_path(link, f),
             OutboundSettings::Shadowsocks(v) => visit_secret_path(&mut v.link, f),
@@ -435,6 +446,7 @@ impl std::fmt::Debug for RedactedSettings<'_> {
                 .field("link", &v.link)
                 .field("ca_file", &v.ca_file)
                 .finish(),
+            OutboundSettings::Anytls(_) => f.write_str("AnyTLS(<redacted>)"),
             OutboundSettings::Tuic(_) => f.write_str("TUIC v5(<redacted>)"),
             OutboundSettings::Vmess(_) => f.write_str("VMess(<redacted>)"),
             OutboundSettings::Shadowsocks(v) => f
@@ -616,6 +628,7 @@ impl RawOutboundConfig {
             OutboundKind::Vless
                 | OutboundKind::Trojan
                 | OutboundKind::Hysteria2
+                | OutboundKind::Anytls
                 | OutboundKind::Tuic
                 | OutboundKind::Vmess
                 | OutboundKind::Shadowsocks
@@ -640,11 +653,14 @@ impl RawOutboundConfig {
         }
         if matches!(
             self.kind,
-            OutboundKind::Tuic | OutboundKind::Vmess | OutboundKind::Shadowsocks
+            OutboundKind::Anytls
+                | OutboundKind::Tuic
+                | OutboundKind::Vmess
+                | OutboundKind::Shadowsocks
         ) && self.allow_insecure
         {
             return Err(Error::Config(format!(
-                "выход {tag}: allow_insecure не применим к TUIC v5, VMess и Shadowsocks"
+                "выход {tag}: allow_insecure не применим к AnyTLS, TUIC v5, VMess и Shadowsocks"
             )));
         }
         let ca_file_allowed = matches!(
@@ -652,7 +668,7 @@ impl RawOutboundConfig {
             OutboundKind::Vless | OutboundKind::Trojan | OutboundKind::Hysteria2
         ) || (self.kind == OutboundKind::HttpConnect && self.proxy_tls);
         if (!server && server_fields) || (self.ca_file.is_some() && !ca_file_allowed) {
-            return Err(Error::Config(format!("выход {tag}: link и link_file допустимы у VLESS, Trojan, TUIC v5, VMess, Hysteria 2 и Shadowsocks; allow_insecure — только у VLESS и Trojan; ca_file допустим у VLESS, Trojan, Hysteria 2 и HTTP CONNECT с TLS")));
+            return Err(Error::Config(format!("выход {tag}: link и link_file допустимы у VLESS, Trojan, AnyTLS, TUIC v5, VMess, Hysteria 2 и Shadowsocks; allow_insecure — только у VLESS и Trojan; ca_file допустим у VLESS, Trojan, Hysteria 2 и HTTP CONNECT с TLS")));
         }
         let proxy_fields = self.proxy_server.is_some()
             || self.proxy_port.is_some()
@@ -791,6 +807,7 @@ impl RawOutboundConfig {
                 link: self.take_link()?,
                 ca_file: self.ca_file,
             }),
+            OutboundKind::Anytls => OutboundSettings::Anytls(self.take_link()?),
             OutboundKind::Tuic => OutboundSettings::Tuic(self.take_link()?),
             OutboundKind::Vmess => OutboundSettings::Vmess(self.take_link()?),
             OutboundKind::Shadowsocks => OutboundSettings::Shadowsocks(ShadowsocksOutboundConfig {
