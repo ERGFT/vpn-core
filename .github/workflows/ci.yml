@@ -10,7 +10,7 @@
 # mobile  — сборка библиотеки (ffi) под Android и iOS; необязательная:
 #           её падение не красит CI.
 # secrets — gitleaks по всей истории git (ложные срабатывания —
-#           .gitleaksignore).
+#           .gitleaks.toml).
 # audit   — уязвимости и источники зависимостей (cargo deny, cargo audit)
 #           и отдельно патченного rustls; ещё и раз в неделю — новые
 #           advisories появляются без коммитов (тогда только он).
@@ -179,7 +179,11 @@ jobs:
       # gitleaks-action нужен токен GitHub (и лицензия для организаций).
       - run: go install github.com/zricethezav/gitleaks/v8@v8.28.0
       - name: gitleaks по всей истории
-        run: "$(go env GOPATH)/bin/gitleaks git --log-opts=--all --redact ."
+        run: |
+          if ! "$(go env GOPATH)/bin/gitleaks" git --log-opts=--all --redact . >/dev/null 2>&1; then
+            echo "::error::Gitleaks failed. Check locally without publishing findings."
+            exit 1
+          fi
 
   linux:
     if: github.event_name != 'schedule'
