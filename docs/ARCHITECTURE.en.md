@@ -1415,7 +1415,7 @@ lists.
     it.
   - It deliberately has no dynamic filter of its own, because that would be
     evaluated on every `trace!` call in smoltcp's and rustls' hot code.
-  - The log is process-wide, like `tracing` itself.
+  - The `tracing` subscriber is process-wide. The C SDK routes log records to the current handle’s Tokio runtime. Other callers share the default log bus.
 
 ## 17. Security
 

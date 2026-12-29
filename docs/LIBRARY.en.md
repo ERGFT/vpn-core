@@ -236,7 +236,8 @@ rc_stop(core);
   temporary JSON string on a background thread. `cb = NULL` unsubscribes;
   replacing or removing a callback waits for any active invocation. You can
   release the old callback and `user` after the call returns.
-- **`rc_set_log_callback(core, level, cb, user)`** — the core's log. At
+- **`rc_set_log_callback(core, level, cb, user)`** — the log for this handle's Tokio runtime.
+  Messages outside that runtime are excluded. At
   the `info` level (the default) it contains no site addresses; at
   `debug` (and with `RUST_LOG=debug`) the log — both the callback and
   `GET /logs` — includes the domains of visited sites and DNS results. Do
