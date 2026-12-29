@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(feature = "tuic")]
-use reality_core::app::{outbound::Outbound, tuic_out::TuicOutbound, Metadata, Network};
+#![cfg(any(feature = "tuic", feature = "anytls"))]
+use reality_core::app::{outbound::Outbound, Metadata, Network};
 use reality_net::Address;
 use std::{
     process::{Child, Command},
@@ -20,18 +20,41 @@ impl Drop for Server {
     }
 }
 
+#[cfg(feature = "tuic")]
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
 async fn tuic_v5_echo() {
+    echo("tuic").await
+}
+#[cfg(feature = "anytls")]
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn anytls_echo() {
+    echo("anytls").await
+}
+
+async fn echo(kind: &str) {
     let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    let port = server.local_addr().unwrap().port();
+    let port = if kind == "tuic" {
+        server.local_addr().unwrap().port()
+    } else {
+        TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    };
     let id = uuid::Uuid::new_v4();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.cert.der().clone()).unwrap();
-    let config = serde_json::json!({"inbounds":[{"type":"tuic","listen":"127.0.0.1","listen_port":port,
+    let mut config = serde_json::json!({"inbounds":[{"type":"tuic","listen":"127.0.0.1","listen_port":port,
         "users":[{"uuid":id.to_string(),"password":"test@secret"}],
         "tls":{"enabled":true,"alpn":["h3"],"certificate":cert.cert.pem(),"key":cert.key_pair.serialize_pem()}}]});
+    if kind == "anytls" {
+        config["inbounds"][0] = serde_json::json!({"type":"anytls","listen":"127.0.0.1","listen_port":port,"users":[{"name":"test","password":"test@secret"}],"tls":{"enabled":true,"certificate":cert.cert.pem(),"key":cert.key_pair.serialize_pem()}});
+    }
     let path = std::env::temp_dir().join(format!("sb-{id}.json"));
     std::fs::write(&path, config.to_string()).unwrap();
     drop(server);
@@ -46,11 +69,29 @@ async fn tuic_v5_echo() {
     );
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(server.0.try_wait().unwrap().is_none());
-    let link =
-        format!("tuic://{id}:test%40secret@127.0.0.1:{port}?sni=localhost&udp_relay_mode=quic");
-    let outbound = TuicOutbound::from_link("test", &link)
-        .unwrap()
-        .with_roots(roots);
+    let outbound: Box<dyn Outbound> = match kind {
+        #[cfg(feature = "tuic")]
+        "tuic" => Box::new(
+            reality_core::app::tuic_out::TuicOutbound::from_link(
+                "test",
+                &format!(
+                    "tuic://{id}:test%40secret@127.0.0.1:{port}?sni=localhost&udp_relay_mode=quic"
+                ),
+            )
+            .unwrap()
+            .with_roots(roots),
+        ),
+        #[cfg(feature = "anytls")]
+        "anytls" => Box::new(
+            reality_core::app::anytls_out::AnytlsOutbound::from_link(
+                "test",
+                &format!("anytls://test%40secret@127.0.0.1:{port}?sni=localhost"),
+            )
+            .unwrap()
+            .with_roots(roots),
+        ),
+        _ => unreachable!(),
+    };
     let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let udp_port = udp.local_addr().unwrap().port();
@@ -82,6 +123,10 @@ async fn tuic_v5_echo() {
         let mut echo = [0; 5];
         stream.read_exact(&mut echo).await.unwrap();
         assert_eq!(&echo, b"hello");
+        if kind == "anytls" {
+            assert_eq!(outbound.capabilities().udp, Some(false));
+            return;
+        }
         meta.network = Network::Udp;
         meta.port = udp_port;
         let association = outbound.udp(&meta).await.unwrap();

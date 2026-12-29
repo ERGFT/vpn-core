@@ -22,6 +22,10 @@ cargo build --locked --release -p reality-ffi --no-default-features --features s
 
 Для включения выполните `cargo build -p reality-ffi --locked --no-default-features --features tuic`. Укажите `type` со значением `tuic` и поле `link` или `link_file`. Поддерживается список ссылок в подписке. Формат ссылки — `tuic://UUID:PASSWORD@host:443?sni=example.org&alpn=h3&udp_relay_mode=quic`. Специальные символы пароля кодируйте через проценты. Проверка сертификата обязательна. Потоки TCP используют общее соединение QUIC. Каждая ассоциация UDP получает отдельное соединение с одним пакетом на однонаправленный поток. Не поддерживаются нативные датаграммы, фрагментация TUIC и 0-RTT. Обмен проверяется локально с sing-box.
 
+### AnyTLS
+
+Сборка — `cargo build -p reality-ffi --locked --no-default-features --features anytls`. Выход `anytls` принимает `link`, `link_file` и ссылки из подписок. Пример формата — `anytls://PASSWORD@host:443?sni=example.org`. Специальные символы пароля кодируйте через проценты. Обязательна проверка TLS. Экспериментальный режим открывает отдельную сессию на каждое TCP-соединение. UDP и повторное использование сессий пока не поддерживаются.
+
 ## Что умеет и чего нет
 
 Статусы:

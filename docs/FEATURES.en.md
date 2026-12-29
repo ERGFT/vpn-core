@@ -22,6 +22,10 @@ Use `reality-client` for the CLI or `reality-core` for Rust. Omit `--features sh
 
 Use `cargo build -p reality-ffi --locked --no-default-features --features tuic` to opt in. Set `type` to `tuic` with `link` or `link_file`. URI lists are also supported. Use `tuic://UUID:PASSWORD@host:443?sni=example.org&alpn=h3&udp_relay_mode=quic` with a percent-encoded password. Certificate verification is mandatory. TCP streams share one QUIC connection. Each UDP association has its own connection and sends one packet per unidirectional stream. Native datagrams, TUIC fragmentation and 0-RTT are unsupported. The loopback check runs against sing-box.
 
+### AnyTLS
+
+Build with `cargo build -p reality-ffi --locked --no-default-features --features anytls`. The `anytls` outbound accepts `link`, `link_file` and URI subscriptions. Use `anytls://PASSWORD@host:443?sni=example.org` with a percent-encoded password. TLS verification is mandatory. This experimental client opens one session per TCP connection. UDP and session reuse are unsupported.
+
 ## Features
 
 Statuses:

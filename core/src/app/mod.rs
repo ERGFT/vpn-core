@@ -19,6 +19,8 @@
 //! - `http_client` — HTTP-запросы через выход (проверки, подписки).
 
 pub mod access;
+#[cfg(feature = "anytls")]
+pub mod anytls_out;
 pub mod api;
 mod clash;
 mod composition;
@@ -1054,6 +1056,16 @@ fn server_from_link(
     link: &str,
     o: subscription::ServerOpts,
 ) -> Result<Arc<dyn Outbound>> {
+    #[cfg(feature = "anytls")]
+    if link.starts_with("anytls://") {
+        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+            return Err(Error::Config(
+                "AnyTLS: allow_insecure, mux and fragment are unsupported".into(),
+            ));
+        }
+        let outbound = anytls_out::AnytlsOutbound::from_link(tag, link)?;
+        return Ok(Arc::new(outbound));
+    }
     #[cfg(feature = "tuic")]
     if link.starts_with("tuic://") {
         if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {

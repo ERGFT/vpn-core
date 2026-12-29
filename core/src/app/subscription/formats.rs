@@ -10,6 +10,8 @@ use base64::Engine;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NormalizedProtocol {
     Vless,
+    #[cfg(feature = "anytls")]
+    Anytls,
     #[cfg(feature = "tuic")]
     Tuic,
     #[cfg(feature = "vmess")]
@@ -22,6 +24,8 @@ pub(super) enum NormalizedProtocol {
 impl NormalizedProtocol {
     pub(super) fn as_str(self) -> &'static str {
         match self {
+            #[cfg(feature = "anytls")]
+            Self::Anytls => "anytls",
             #[cfg(feature = "tuic")]
             Self::Tuic => "tuic",
             #[cfg(feature = "vmess")]
@@ -146,6 +150,27 @@ fn parse_lines(text: &str, out: &mut NormalizedSubscription) {
             continue;
         };
         let scheme = scheme.to_ascii_lowercase();
+        #[cfg(feature = "anytls")]
+        if scheme == "anytls" {
+            match crate::app::anytls_out::AnytlsOutbound::from_link("", line) {
+                Ok(config) => {
+                    use crate::app::outbound::Outbound;
+                    let name = rest
+                        .split_once('#')
+                        .map(|(_, n)| pct_decode(n))
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| config.server().map(|(h, _)| h))
+                        .unwrap_or_default();
+                    out.servers.push(NormalizedServer {
+                        protocol: NormalizedProtocol::Anytls,
+                        name,
+                        link: line.to_string(),
+                    });
+                }
+                Err(_) => out.invalid += 1,
+            }
+            continue;
+        }
         #[cfg(feature = "tuic")]
         if scheme == "tuic" {
             match crate::app::tuic_out::TuicOutbound::from_link("", line) {
