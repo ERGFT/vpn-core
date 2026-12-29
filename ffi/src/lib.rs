@@ -364,8 +364,17 @@ pub unsafe extern "C" fn rc_start(
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let transport = reality_core::transport::bind_runtime(rt.handle())
-            .ok_or("transport runtime already registered")?;
+        let transport: Box<dyn Send + Sync> = if cfg.require_hybrid_tls {
+            Box::new(
+                reality_core::transport::bind_hybrid_runtime(rt.handle())
+                    .ok_or("hybrid runtime already registered")?,
+            )
+        } else {
+            Box::new(
+                reality_core::transport::bind_runtime(rt.handle())
+                    .ok_or("transport runtime already registered")?,
+            )
+        };
         let logs = events::bind_logs(rt.handle()).ok_or("log runtime already registered")?;
         let running = rt
             .block_on(async { App::build(&cfg)?.start().await })
@@ -995,6 +1004,39 @@ mod health_tests {
             super::rc_stop(a);
             assert_eq!(pooled(b, 5), 2);
             super::rc_stop(b);
+        }
+    }
+
+    #[test]
+    fn hybrid_config_cannot_be_downgraded_by_reload() {
+        use std::ptr::{null, null_mut};
+        let cfg = |required: bool| {
+            CString::new(
+                serde_json::json!({
+                    "require_hybrid_tls": required,
+                    "inbounds":[{"type":"socks","listen":"127.0.0.1","listen_port":0}],
+                    "outbounds":[{"type":"direct","tag":"direct"}]
+                })
+                .to_string(),
+            )
+            .unwrap()
+        };
+        let strict = cfg(true);
+        // SAFETY: strings live through each call and the handle is serialized.
+        unsafe {
+            let core = super::rc_start(strict.as_ptr(), null(), -1, null_mut());
+            assert!(!core.is_null());
+            let rt = (&*core).rt.as_ref().unwrap();
+            assert!(rt.block_on(async { reality_core::transport::hybrid_required() }));
+            let mut err = null_mut();
+            assert!(super::rc_reload(core, cfg(false).as_ptr(), &mut err).is_null());
+            assert!(!err.is_null());
+            super::rc_free_string(err);
+            let notes = super::rc_reload(core, strict.as_ptr(), null_mut());
+            assert!(!notes.is_null());
+            super::rc_free_string(notes);
+            assert!(rt.block_on(async { reality_core::transport::hybrid_required() }));
+            super::rc_stop(core);
         }
     }
 

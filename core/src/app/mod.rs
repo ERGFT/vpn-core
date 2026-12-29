@@ -180,6 +180,7 @@ struct Core {
 
 /// Собранное приложение, готовое к запуску.
 pub struct App {
+    require_hybrid_tls: bool,
     inbounds: Vec<BuiltInbound>,
     core: Core,
     routers: Arc<RouterHandle>,
@@ -208,6 +209,7 @@ struct State {
 /// Управление запущенным приложением: перечитать настройки, группы,
 /// подписки (им пользуется API).
 pub struct Controller {
+    require_hybrid_tls: bool,
     routers: Arc<RouterHandle>,
     tracker: Arc<Tracker>,
     // The API listener is created once and survives configuration reloads.
@@ -1395,6 +1397,7 @@ impl App {
             None => None,
         };
         Ok(App {
+            require_hybrid_tls: cfg.require_hybrid_tls,
             inbounds,
             core,
             routers,
@@ -1406,7 +1409,13 @@ impl App {
     /// Открыть все входы и начать принимать соединения.
     pub async fn start(self) -> Result<Running> {
         crate::transport::tcp_tls::ensure_crypto_provider();
+        if self.require_hybrid_tls && !crate::transport::hybrid_required() {
+            return Err(Error::Config(
+                "require_hybrid_tls needs a dedicated hybrid runtime".into(),
+            ));
+        }
         let App {
+            require_hybrid_tls,
             inbounds: built,
             core,
             routers,
@@ -1545,6 +1554,7 @@ impl App {
         let core_tasks = spawn_core(dns.as_ref(), &groups, subs.clone(), &errors_tx);
 
         let ctl = Arc::new(Controller {
+            require_hybrid_tls,
             routers,
             tracker: tracker.clone(),
             startup_api: api.as_ref().map(|(cfg, _)| cfg.clone()),
@@ -1731,6 +1741,16 @@ impl Controller {
     }
 
     async fn prepare_reload(&self, new: Config) -> Result<ReloadPlan> {
+        if new.require_hybrid_tls != self.require_hybrid_tls {
+            return Err(Error::Config(
+                "changing require_hybrid_tls requires a restart".into(),
+            ));
+        }
+        if self.require_hybrid_tls && !crate::transport::hybrid_required() {
+            return Err(Error::Config(
+                "reload requires the original hybrid runtime".into(),
+            ));
+        }
         let tags = inbound_tags(&new)?;
         let old_dns = {
             let st = self

@@ -35,6 +35,8 @@ use crate::error::{Error, Result};
 
 #[derive(Debug, Clone, Default)]
 pub struct Config {
+    /// Require X25519MLKEM768 on built-in TLS and QUIC paths at startup.
+    pub require_hybrid_tls: bool,
     pub inbounds: Vec<InboundConfig>,
     pub outbounds: Vec<OutboundConfig>,
     pub route: RouteConfig,

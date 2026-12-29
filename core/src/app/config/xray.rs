@@ -109,6 +109,7 @@ pub fn parse(root: &Obj<'_>) -> Result<Config> {
         );
     }
     Ok(Config {
+        require_hybrid_tls: root.bool("require_hybrid_tls")?.unwrap_or(false),
         inbounds,
         outbounds,
         route,
