@@ -43,7 +43,7 @@ scripts/ci.sh           # все дополнительные проверки, 
   (`scripts/interop_xray.sh`).
 - Разбор данных из сети или от провайдера (HTTP, SOCKS5, sniffing, `.srs`,
   ссылки, подписки, Mux, XUDP) — с целью фаззинга в `fuzz/`
-  (`cargo +nightly fuzz run -O <цель>`; CI гоняет их каждую ночь,
+  (`cargo +nightly-2026-12-28 fuzz run -O <цель>`; CI гоняет их каждую ночь,
   `.github/workflows/fuzz.yml`).
 - Запустите `python scripts/docs.py --write`, затем добавьте исправления в PR. Без `--write` команда только проверяет. Если устарели генерируемые блоки, проверка Documentation приложит патч.
 - Перед правками запустите `python scripts/doc_impact.py --base origin/main` для закоммиченных изменений или передайте пути к исходникам. Правила `docs/doc-map.json` связывают пути с номерами разделов архитектуры и парами руководств. Список подсказывает, что перечитать. Сохраняйте исторические отчёты без изменений.
@@ -134,7 +134,7 @@ same script: the Linux and Windows jobs cover different parts of the project.
   possible with a check against real Xray-core (`scripts/interop_xray.sh`).
 - Parsing of data from the network or a provider (HTTP, SOCKS5, sniffing,
   `.srs`, links, subscriptions, Mux, XUDP) comes with a fuzz target in
-  `fuzz/` (`cargo +nightly fuzz run -O <target>`; CI runs them nightly,
+  `fuzz/` (`cargo +nightly-2026-12-28 fuzz run -O <target>`; CI runs them nightly,
   `.github/workflows/fuzz.yml`).
 - If what the user sees changes, update both `README.md` and `README.en.md`,
   the relevant page in `docs/`, and add a line to `CHANGELOG.md` (the

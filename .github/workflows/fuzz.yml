@@ -1,6 +1,6 @@
 # Фаззинг парсеров ядра (fuzz/, cargo-fuzz + libFuzzer): каждую ночь и
 # вручную — по 5 минут на цель. Находка — артефакт crash-* в прогоне;
-# воспроизвести: cargo +nightly fuzz run -O <цель> <файл>.
+# воспроизвести: cargo +nightly-2026-12-28 fuzz run -O <цель> <файл>.
 name: Fuzz
 
 on:
@@ -28,7 +28,8 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: nightly
+          # Newer nightlies must pass all targets before updating this pin.
+          toolchain: nightly-2026-12-28
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
         with:
           tool: cargo-fuzz
@@ -38,7 +39,7 @@ jobs:
       # тулчейне нет (E0463).
       - name: ${{ matrix.target }}
         working-directory: fuzz
-        run: cargo +nightly fuzz run -O --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=300 -max_len=65536 -rss_limit_mb=2048
+        run: cargo +nightly-2026-12-28 fuzz run -O --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=300 -max_len=65536 -rss_limit_mb=2048
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
