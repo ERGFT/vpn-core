@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# Match only the documented HTTP test fixture, independent of commit IDs.
+[[allowlists]]
+condition = "AND"
+paths = ['''^core/tests/app_rules_http\.rs$''']
+regexTarget = "line"
+regexes = ['''^\s*let auth = "dXNlcjpjb3JyZWN0LWhvcnNlLWJhdHRlcnk="; // user:correct-horse-battery\s*$''']

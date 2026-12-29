@@ -29,3 +29,36 @@ dlc.dat
 .vscode/
 .idea/
 CLAUDE.md
+
+# Local agent state and private conversation exports. Keep shared rules tracked.
+.claude/settings.local.json
+.claude/sessions/
+.claude/projects/
+.codex/auth.json
+.codex/config.toml
+.codex/history.jsonl
+.codex/sessions/
+.codex/attachments/
+/chat-exports/
+/conversations.json
+/chat.html
+
+# Local credentials, private tunnel profiles and diagnostic dumps.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.key
+*.p12
+*.pfx
+*.local.pem
+*.local.ovpn
+*.local.conf
+*.local.toml
+*.local.json
+*.dmp
+*.core
+*.dump
+/id_rsa
+/id_ed25519

@@ -1,0 +1,32 @@
+name: Privacy
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: stable
+          cache: false
+      - run: go install github.com/zricethezav/gitleaks/v8@v8.28.0
+      - name: Check PR text, commit metadata and new objects
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          python3 scripts/check_privacy.py
+          if ! gitleaks git --log-opts=--all --redact . >/dev/null 2>&1; then
+            echo "::error::Gitleaks failed. Run the same check locally to investigate."
+            exit 1
+          fi
