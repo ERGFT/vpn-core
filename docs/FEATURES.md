@@ -30,6 +30,13 @@ cargo build --locked --release -p reality-ffi --no-default-features --features s
 
 Сборка — `cargo build -p reality-ffi --locked --no-default-features --features masque`. Экспериментальный выход `masque` принимает `masque://host:443` через `link`, `link_file` и списки ссылок. Используются HTTP/3, проверка сертификата, стандартный путь RFC 9298 и HTTP Datagrams. Настройте правило только для UDP. TCP возвращает ошибку, CONNECT-IP и авторизация прокси пока не реализованы. На ассоциацию доступно 32 назначения. Обмен проверен локально между клиентом и сервером одной библиотеки.
 
+### WireGuard для приложений на Rust
+
+Сборка — `cargo build --locked -p reality-core --no-default-features --features wireguard`.
+В [Peer::connect](../core/src/wireguard.rs) передайте IP и порт узла, локальный закрытый и удалённый открытый ключи, опциональные общий ключ и интервал keepalive в секундах, непустой список разрешённых сетей. Передайте в `Peer::run` ограниченные каналы Tokio. Приложение отправляет IP-пакеты и получает пакеты от разрешённых источников. Настройка интерфейса, DNS, MTU и маршрутов остаётся в приложении. Для остановки закройте канал или отмените задачу. При смене сети создайте подключение заново.
+
+Экспериментальный интерфейс для одного узла по умолчанию отключён. CLI, C ABI и JSON-выхода пока нет. В локальном тесте обе стороны используют `nordisk-boringtun 0.8.0`. В эмуляторе Android x86_64 дополнительно проверен обмен UDP через IPv4 с независимым узлом sing-box 1.12.8.
+
 ### OpenVPN 3
 
 Модуль Rust включается командой `cargo build --locked -p reality-core --no-default-features --features openvpn`. Для сборки нужны CMake, C++ и libclang. На Android дополнительно задайте NDK, `ANDROID_PLATFORM` и пути системных заголовков для bindgen. В сборку по умолчанию нативная библиотека не входит.

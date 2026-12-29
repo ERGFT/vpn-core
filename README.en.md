@@ -108,7 +108,7 @@ from an extracted ZIP. Public headers and examples are in [`ffi/`](ffi/).
 
 ## Features and status
 
-See the [generated build matrix](docs/ARCHITECTURE.en.md) and [build examples](docs/FEATURES.en.md). The default build includes experimental VMess AEAD. Enable `tuic` for TUIC v5, `anytls` for AnyTLS over TCP or `masque` for CONNECT-UDP over HTTP/3. OpenVPN 3 requires the separate Rust packet API.
+See the [generated build matrix](docs/ARCHITECTURE.en.md) and [build examples](docs/FEATURES.en.md). The default build includes experimental VMess AEAD. Enable `tuic` for TUIC v5, `anytls` for AnyTLS over TCP or `masque` for CONNECT-UDP over HTTP/3. WireGuard and OpenVPN 3 use separate Rust packet APIs.
 
 | Layer | Capabilities |
 |---|---|

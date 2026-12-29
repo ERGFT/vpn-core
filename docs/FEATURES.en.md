@@ -30,6 +30,13 @@ Build with `cargo build -p reality-ffi --locked --no-default-features --features
 
 Build with `cargo build -p reality-ffi --locked --no-default-features --features masque`. The experimental `masque` outbound accepts `masque://host:443` via `link`, `link_file` and URI lists. It uses HTTP/3 with certificate verification, the default RFC 9298 path and HTTP Datagrams. Route only UDP to this outbound. TCP returns an error. CONNECT-IP and proxy authentication are unsupported. Each association accepts up to 32 targets. Loopback testing uses the same library for both endpoints.
 
+### WireGuard for Rust applications
+
+Build with `cargo build --locked -p reality-core --no-default-features --features wireguard`.
+Use [Peer::connect](../core/src/wireguard.rs) with a fixed numeric endpoint, local private key, peer public key, optional preshared key and keepalive interval in seconds, and a nonempty list of allowed networks. Pass bounded Tokio channels to `Peer::run`. The app supplies raw IP packets and receives packets from allowed sources. It owns interface configuration, DNS, MTU and routes. Close a channel or cancel the future to stop. Recreate the peer when the network changes.
+
+This experimental single-peer interface is off by default. It has no CLI, C ABI or JSON outbound. The local test uses two `nordisk-boringtun 0.8.0` peers. A separate sing-box 1.12.8 endpoint returned an IPv4 UDP echo in the Android x86_64 emulator.
+
 ### OpenVPN 3
 
 Enable the Rust module with `cargo build --locked -p reality-core --no-default-features --features openvpn`. Building requires CMake, C++ and libclang. For Android, set the NDK, `ANDROID_PLATFORM` and system include paths for bindgen. Default builds exclude the native library.

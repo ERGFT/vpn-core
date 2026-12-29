@@ -100,6 +100,7 @@ jobs:
       - run: cargo check --locked -p reality-transport --lib
       - run: cargo check --locked --workspace --all-targets
       - run: cargo check --locked -p reality-client -p reality-ffi --no-default-features
+      - run: cargo test --locked -p reality-core --features wireguard --lib wireguard::tests
 
   coverage:
     if: github.event_name != 'schedule'
