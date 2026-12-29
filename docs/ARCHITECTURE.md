@@ -47,7 +47,7 @@ TUN может дополнить Metadata доверенным UID через `
 Ядро `reality-core` принимает трафик через SOCKS5, HTTP, DNS и TUN. Маршрутизатор выбирает выход, прямое соединение или блокировку. Консольная программа `reality-client` использует эту библиотеку. Графический клиент находится в отдельном проекте.
 
 <!-- generated:outbounds -->
-[Фабрика](../core/src/app/outbound_factory.rs) создаёт выходы для VLESS, Trojan, Hysteria 2, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. Экспериментальные возможности и проверенные сочетания указаны в [матрице](FEATURES.md).
+[Фабрика](../core/src/app/outbound_factory.rs) создаёт выходы для VLESS, Trojan, Hysteria 2, TUIC v5, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. Экспериментальные возможности и проверенные сочетания указаны в [матрице](FEATURES.md).
 <!-- /generated:outbounds -->
 
 Правила, которые проходят через весь код:

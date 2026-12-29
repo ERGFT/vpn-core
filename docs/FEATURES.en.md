@@ -18,6 +18,10 @@ cargo build --locked --release -p reality-ffi --no-default-features --features s
 
 Use `reality-client` for the CLI or `reality-core` for Rust. Omit `--features shadowsocks` to remove all three. VLESS, Trojan, HTTP CONNECT, SOCKS5 and shared QUIC remain. Disabled outbounds cannot be used. VMess is an experimental AEAD outbound. Set `type` to `vmess` and provide a base64 JSON `vmess://` URI in `link` or `link_file`. URI subscriptions are supported. Each UDP association supports up to 32 destinations and datagrams of 1–16368 bytes. Structured VMess server imports and V2Ray interoperability remain unverified.
 
+### TUIC v5
+
+Use `cargo build -p reality-ffi --locked --no-default-features --features tuic` to opt in. Set `type` to `tuic` with `link` or `link_file`. URI lists are also supported. Use `tuic://UUID:PASSWORD@host:443?sni=example.org&alpn=h3&udp_relay_mode=quic` with a percent-encoded password. Certificate verification is mandatory. TCP streams share one QUIC connection. Each UDP association has its own connection and sends one packet per unidirectional stream. Native datagrams, TUIC fragmentation and 0-RTT are unsupported. The loopback check runs against sing-box.
+
 ## Features
 
 Statuses:

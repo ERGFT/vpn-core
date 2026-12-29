@@ -26,6 +26,7 @@ fn router_pinned_servers(
             OutboundKind::Vless
             | OutboundKind::Trojan
             | OutboundKind::Hysteria2
+            | OutboundKind::Tuic
             | OutboundKind::Vmess
             | OutboundKind::Shadowsocks
             | OutboundKind::Socks5
@@ -142,6 +143,7 @@ pub(super) fn build_core(
             OutboundKind::Vless
             | OutboundKind::Trojan
             | OutboundKind::Hysteria2
+            | OutboundKind::Tuic
             | OutboundKind::Vmess
             | OutboundKind::Shadowsocks
             | OutboundKind::Socks5

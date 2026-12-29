@@ -38,6 +38,23 @@ pub(super) fn build_proxy(
                 "protocol disabled at build time: hysteria2".into(),
             ));
         }
+        OutboundKind::Tuic => {
+            #[cfg(feature = "tuic")]
+            {
+                let link = config
+                    .tuic_link()
+                    .expect("TUIC v5 settings match outbound kind")
+                    .read()?;
+                Arc::new(super::tuic_out::TuicOutbound::from_link(
+                    config.tag.clone(),
+                    &link,
+                )?)
+            }
+            #[cfg(not(feature = "tuic"))]
+            return Err(Error::Config(
+                "protocol disabled at build time: tuic".into(),
+            ));
+        }
         OutboundKind::Vmess => {
             #[cfg(feature = "vmess")]
             {
@@ -107,7 +124,7 @@ pub(super) fn build_proxy(
         }
         _ => {
             return Err(Error::Config(format!(
-                "выход «{}»: фабрика собирает только VLESS, Trojan, VMess, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
+                "выход «{}»: фабрика собирает только VLESS, Trojan, TUIC v5, VMess, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
                 config.tag
             )));
         }

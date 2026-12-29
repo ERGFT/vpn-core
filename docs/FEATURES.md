@@ -18,6 +18,10 @@ cargo build --locked --release -p reality-ffi --no-default-features --features s
 
 Для CLI выберите пакет `reality-client`, для Rust — `reality-core`. Уберите `--features shadowsocks`, чтобы исключить все три модуля. VLESS, Trojan, HTTP CONNECT, SOCKS5 и общий QUIC остаются. Отключённые выходы недоступны. Экспериментальный выход VMess AEAD принимает `type` со значением `vmess` и ссылку `vmess://` (base64 JSON) через `link` или `link_file`. Поддерживается список ссылок в подписке. На ассоциацию UDP доступны до 32 направлений и датаграммы длиной 1–16368 байт. Импорт структурированных полей VMess и совместимость с V2Ray не подтверждены.
 
+### TUIC v5
+
+Для включения выполните `cargo build -p reality-ffi --locked --no-default-features --features tuic`. Укажите `type` со значением `tuic` и поле `link` или `link_file`. Поддерживается список ссылок в подписке. Формат ссылки — `tuic://UUID:PASSWORD@host:443?sni=example.org&alpn=h3&udp_relay_mode=quic`. Специальные символы пароля кодируйте через проценты. Проверка сертификата обязательна. Потоки TCP используют общее соединение QUIC. Каждая ассоциация UDP получает отдельное соединение с одним пакетом на однонаправленный поток. Не поддерживаются нативные датаграммы, фрагментация TUIC и 0-RTT. Обмен проверяется локально с sing-box.
+
 ## Что умеет и чего нет
 
 Статусы:
