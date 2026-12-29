@@ -50,6 +50,8 @@ pub mod subscription;
 pub mod trojan_out;
 pub mod tun;
 pub mod vless_out;
+#[cfg(feature = "vmess")]
+pub mod vmess_out;
 
 // A protocol-shaped fixture for exercising the outbound extension boundary.
 // This module is absent from non-test builds.
@@ -1050,6 +1052,16 @@ fn server_from_link(
     link: &str,
     o: subscription::ServerOpts,
 ) -> Result<Arc<dyn Outbound>> {
+    #[cfg(feature = "vmess")]
+    if link.starts_with("vmess://") {
+        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+            return Err(Error::Config(
+                "VMess: allow_insecure, mux and fragment are unsupported".into(),
+            ));
+        }
+        let outbound = vmess_out::VmessOutbound::from_link(tag, link)?;
+        return Ok(Arc::new(outbound));
+    }
     let scheme = link.split_once("://").map(|(scheme, _)| scheme);
     if scheme
         .is_some_and(|scheme| matches!(scheme.to_ascii_lowercase().as_str(), "hysteria2" | "hy2"))

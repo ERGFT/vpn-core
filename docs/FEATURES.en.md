@@ -16,7 +16,7 @@ To keep only Shadowsocks from this list, use the following command.
 cargo build --locked --release -p reality-ffi --no-default-features --features shadowsocks
 ```
 
-Use `reality-client` for the CLI or `reality-core` for Rust. Omit `--features shadowsocks` to remove all three. VLESS, Trojan, HTTP CONNECT, SOCKS5 and shared QUIC remain. Disabled outbounds cannot be used. The VMess flag alone does not provide a working outbound.
+Use `reality-client` for the CLI or `reality-core` for Rust. Omit `--features shadowsocks` to remove all three. VLESS, Trojan, HTTP CONNECT, SOCKS5 and shared QUIC remain. Disabled outbounds cannot be used. VMess is an experimental AEAD outbound. Set `type` to `vmess` and provide a base64 JSON `vmess://` URI in `link` or `link_file`. URI subscriptions are supported. Each UDP association supports up to 32 destinations and datagrams of 1–16368 bytes. Structured VMess server imports and V2Ray interoperability remain unverified.
 
 ## Features
 

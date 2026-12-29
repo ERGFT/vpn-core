@@ -38,6 +38,23 @@ pub(super) fn build_proxy(
                 "protocol disabled at build time: hysteria2".into(),
             ));
         }
+        OutboundKind::Vmess => {
+            #[cfg(feature = "vmess")]
+            {
+                let link = config
+                    .vmess_link()
+                    .expect("VMess settings match outbound kind")
+                    .read()?;
+                Arc::new(super::vmess_out::VmessOutbound::from_link(
+                    config.tag.clone(),
+                    &link,
+                )?)
+            }
+            #[cfg(not(feature = "vmess"))]
+            return Err(Error::Config(
+                "protocol disabled at build time: vmess".into(),
+            ));
+        }
         OutboundKind::Shadowsocks => {
             #[cfg(feature = "shadowsocks")]
             {
@@ -90,7 +107,7 @@ pub(super) fn build_proxy(
         }
         _ => {
             return Err(Error::Config(format!(
-                "выход «{}»: фабрика собирает только VLESS, Trojan, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
+                "выход «{}»: фабрика собирает только VLESS, Trojan, VMess, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
                 config.tag
             )));
         }

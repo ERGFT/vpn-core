@@ -411,7 +411,10 @@ mod tests {
             assert_eq!(p.servers[0].0, "Germany 🇩🇪");
             assert_eq!(p.servers[1].0, "Finland");
             assert_eq!(p.servers[2], ("T".into(), "trojan://p@c:443#T".into()));
+            #[cfg(not(feature = "vmess"))]
             assert_eq!(p.skipped["vmess"], 1);
+            #[cfg(feature = "vmess")]
+            assert_eq!(p.invalid, 1);
         }
         // Без имени — host:port; одинаковые имена — с номером.
         let p = parse(format!("vless://u@h.example:1?type=tcp\n{L2}\n{L2}").as_bytes()).unwrap();

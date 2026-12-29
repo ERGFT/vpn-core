@@ -16,7 +16,7 @@
 cargo build --locked --release -p reality-ffi --no-default-features --features shadowsocks
 ```
 
-Для CLI выберите пакет `reality-client`, для Rust — `reality-core`. Уберите `--features shadowsocks`, чтобы исключить все три модуля. VLESS, Trojan, HTTP CONNECT, SOCKS5 и общий QUIC остаются. Отключённые выходы недоступны. Сам флаг VMess ещё не даёт рабочего выхода.
+Для CLI выберите пакет `reality-client`, для Rust — `reality-core`. Уберите `--features shadowsocks`, чтобы исключить все три модуля. VLESS, Trojan, HTTP CONNECT, SOCKS5 и общий QUIC остаются. Отключённые выходы недоступны. Экспериментальный выход VMess AEAD принимает `type` со значением `vmess` и ссылку `vmess://` (base64 JSON) через `link` или `link_file`. Поддерживается список ссылок в подписке. На ассоциацию UDP доступны до 32 направлений и датаграммы длиной 1–16368 байт. Импорт структурированных полей VMess и совместимость с V2Ray не подтверждены.
 
 ## Что умеет и чего нет
 

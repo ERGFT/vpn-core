@@ -2741,4 +2741,40 @@ async fn vmess_aead_tcp_echo_against_xray() {
     })
     .await
     .expect("Xray VMess TCP AEAD round-trip timed out");
+    // Exercise the same public outbound used by the app, including a write
+    // spanning several frames and an independent UDP echo destination.
+    use base64::Engine as _;
+    let udp_port = start_udp_echo().await;
+    for cipher in ["aes-128-gcm", "chacha20-poly1305"] {
+        let json = serde_json::json!({"v":"2","add":"127.0.0.1","port":inbound_port,
+            "id":user_id.to_string(),"net":"tcp","aid":"0","scy":cipher});
+        let link = format!(
+            "vmess://{}",
+            base64::engine::general_purpose::STANDARD.encode(json.to_string())
+        );
+        let outbound = reality_core::app::vmess_out::VmessOutbound::from_link("vm", &link).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let mut tcp = outbound.connect(&meta(echo_port)).await.unwrap();
+            let message = vec![42u8; 32768];
+            tcp.write_all(&message).await.unwrap();
+            tcp.flush().await.unwrap();
+            let mut echo = vec![0; message.len()];
+            tcp.read_exact(&mut echo)
+                .await
+                .expect("VMess outbound TCP echo");
+            assert_eq!(echo, message);
+            tcp.shutdown().await.unwrap();
+            let udp = outbound.udp(&meta(udp_port)).await.unwrap();
+            let addr = Address::Ipv4(std::net::Ipv4Addr::LOCALHOST);
+            udp.send(addr.clone(), udp_port, b"udp".to_vec())
+                .await
+                .unwrap();
+            assert_eq!(
+                udp.recv().await.unwrap(),
+                Some((addr, udp_port, b"udp".to_vec()))
+            );
+        })
+        .await
+        .unwrap_or_else(|_| panic!("VMess outbound timed out for {cipher}"));
+    }
 }

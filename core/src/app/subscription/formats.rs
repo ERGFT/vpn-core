@@ -10,6 +10,8 @@ use base64::Engine;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NormalizedProtocol {
     Vless,
+    #[cfg(feature = "vmess")]
+    Vmess,
     Trojan,
     Hysteria2,
     Shadowsocks,
@@ -18,6 +20,8 @@ pub(super) enum NormalizedProtocol {
 impl NormalizedProtocol {
     pub(super) fn as_str(self) -> &'static str {
         match self {
+            #[cfg(feature = "vmess")]
+            Self::Vmess => "vmess",
             Self::Vless => "vless",
             Self::Trojan => "trojan",
             Self::Hysteria2 => "hysteria2",
@@ -138,6 +142,18 @@ fn parse_lines(text: &str, out: &mut NormalizedSubscription) {
             continue;
         };
         let scheme = scheme.to_ascii_lowercase();
+        #[cfg(feature = "vmess")]
+        if scheme == "vmess" {
+            match crate::vmess::VmessConfig::parse(line) {
+                Ok(config) => out.servers.push(NormalizedServer {
+                    protocol: NormalizedProtocol::Vmess,
+                    name: config.name.unwrap_or(config.transport.host),
+                    link: line.to_string(),
+                }),
+                Err(_) => out.invalid += 1,
+            }
+            continue;
+        }
         #[cfg(feature = "hysteria2")]
         if scheme == "hysteria2" || scheme == "hy2" {
             match crate::hysteria2::Hysteria2Config::parse(line) {
