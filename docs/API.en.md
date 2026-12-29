@@ -96,6 +96,9 @@ Own requests (not in the Clash API): `GET /stats` (traffic per outbound),
 `POST /subscriptions/{tag}/update`, `POST /reload` (with notes in the
 response).
 
+After a successful reload, `/stats` drops counters for retired outbounds
+without active connections. Overall traffic totals are preserved.
+
 **Changing the config via the API** — the client does not have to write the
 file and restart the core itself:
 

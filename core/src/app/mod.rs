@@ -1830,6 +1830,16 @@ impl Controller {
                 new.restore(&t);
             }
         }
+        // Subscription members can have delay records without a top-level outbound.
+        {
+            let members: Vec<_> = groups.iter().flat_map(|group| group.members()).collect();
+            let tags = outbounds
+                .iter()
+                .map(|out| out.tag())
+                .chain(members.iter().map(|member| member.tag()))
+                .collect();
+            self.tracker.retain_outbounds(&tags);
+        }
         let core_tasks = spawn_core(dns.as_ref(), &groups, subs.clone(), &self.errors);
         *self
             .groups

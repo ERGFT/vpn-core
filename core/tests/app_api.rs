@@ -248,6 +248,9 @@ async fn reload_keeps_open_connections_and_applies_new_rules() {
     assert!(echo_ok(&mut s, b"still direct").await);
 
     // A failed bind must leave both existing streams and new routing intact.
+    let tracker = r.tracker();
+    tracker.record_delay("retired", Some(Duration::from_millis(12)));
+    tracker.record_delay("direct", Some(Duration::from_millis(7)));
     let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let extra = format!(
         r#", {{"type":"http","tag":"busy","listen":"127.0.0.1","listen_port":{}}}"#,
@@ -255,6 +258,7 @@ async fn reload_keeps_open_connections_and_applies_new_rules() {
     );
     let blocked = Config::parse(&base_with("block", "", &extra, "127.0.0.1")).unwrap();
     assert!(r.reload(blocked).await.is_err());
+    assert!(tracker.last_delay("retired").is_some());
     let (mut fresh, rep) = socks_connect(proxy, echo).await;
     assert_eq!(rep, 0);
     assert!(echo_ok(&mut fresh, b"after failed bind").await);
@@ -269,6 +273,8 @@ async fn reload_keeps_open_connections_and_applies_new_rules() {
     let new = Config::parse(&text).unwrap();
     let notes = r.reload(new).await.unwrap();
     assert!(notes.is_empty(), "{notes:?}");
+    assert!(tracker.last_delay("retired").is_none());
+    assert!(tracker.last_delay("direct").is_some());
     // Старое соединение живёт.
     assert!(echo_ok(&mut old, b"after reload").await);
     assert!(echo_ok(&mut s, b"also alive").await);
