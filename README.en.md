@@ -108,13 +108,15 @@ from an extracted ZIP. Public headers and examples are in [`ffi/`](ffi/).
 
 ## Features and status
 
+See the [generated build matrix](docs/ARCHITECTURE.en.md) and [build examples](docs/FEATURES.en.md). The default build includes experimental VMess AEAD. Enable `tuic` for TUIC v5, `anytls` for AnyTLS over TCP or `masque` for CONNECT-UDP over HTTP/3. OpenVPN 3 requires the separate Rust packet API.
+
 | Layer | Capabilities |
 |---|---|
-| Protocols and flow | VLESS, Trojan, Hysteria 2, Shadowsocks AEAD (classic and SIP022/2022), and XTLS Vision |
+| Protocols and flow | VLESS, Trojan, VMess AEAD, Hysteria 2, Shadowsocks AEAD (classic and SIP022/2022), and XTLS Vision |
 | Connection security | REALITY and TLS |
 | Transports | TCP, WebSocket, gRPC, HTTPUpgrade, and XHTTP |
 | Inbounds | SOCKS5, HTTP, and mixed |
-| Outbounds | Include VLESS, Trojan, Hysteria 2, Shadowsocks (classic and SIP022/2022), direct, block, DNS, and server groups. SOCKS5 and HTTP CONNECT are supported only for TCP and only in sing-box format; `detour` chains are also available there |
+| Outbounds | Include VLESS, Trojan, VMess AEAD, Hysteria 2, Shadowsocks (classic and SIP022/2022), direct, block, DNS, and server groups. SOCKS5 and HTTP CONNECT are supported only for TCP and only in sing-box format; `detour` chains are also available there |
 | Configuration | Supported subsets of the Xray-core and sing-box formats; rules, server groups, and subscriptions |
 | Networking and routing | UDP over VLESS through XUDP, Hysteria 2, classic Shadowsocks, and SIP022/2022, DNS (DoH/DoT/DoQ), TUN, kill switch, and IPv4/IPv6 selection (Happy Eyeballs) |
 | Management and platform integration | Local Clash API, metacubexd and yacd dashboards, systemd, and Windows service; Android/iOS C ABI integration remains experimental, and no iOS `NEPacketTunnelFlow` adapter is provided |

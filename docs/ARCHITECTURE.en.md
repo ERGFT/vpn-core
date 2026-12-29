@@ -47,7 +47,19 @@ Contents:
 The `reality-core` library accepts traffic via SOCKS5, HTTP, DNS and TUN. The router selects a proxy, direct connection or block action. The `reality-client` CLI uses the library. The graphical client lives in a separate project.
 
 <!-- generated:outbounds -->
-The [proxy factory](../core/src/app/outbound_factory.rs) constructs outbounds for VLESS, Trojan, Hysteria 2, MASQUE CONNECT-UDP, AnyTLS, TUIC v5, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. See [features](FEATURES.en.md) for experimental status and tested combinations.
+The [proxy factory](../core/src/app/outbound_factory.rs) can build the following outbounds when enabled — VLESS, Trojan, Hysteria 2, MASQUE CONNECT-UDP, AnyTLS, TUIC v5, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. See [features](FEATURES.en.md) for experimental status and tested combinations.
+
+Build each package separately. A dash means that the package does not expose a matching Cargo flag. See [build examples](FEATURES.en.md).
+
+| Cargo feature | reality-core | reality-client | reality-ffi |
+|---|---|---|---|
+| `anytls` | opt-in | opt-in | opt-in |
+| `hysteria2` | default | default | default |
+| `masque` | opt-in | opt-in | opt-in |
+| `openvpn` | opt-in | — | — |
+| `shadowsocks` | default | default | default |
+| `tuic` | opt-in | opt-in | opt-in |
+| `vmess` | default | default | default |
 <!-- /generated:outbounds -->
 
 Rules that run through the whole code base:
@@ -202,7 +214,7 @@ a TCP detour. `None` means the implementation has not declared that capability;
 older downstream implementations therefore keep their previous behavior.
 A group reports networks supported by at least one member, without promising
 that its currently selected member supports them. Packet mode is outside the
-`Outbound` contract: WireGuard needs a separate IP/TUN integration point.
+`Outbound` contract: packet tunnels use a separate interface supplied by the Rust host.
 Network changes are currently handled at the application level by
 `Running::network_changed()`: the signal is forwarded to current outbounds and
 group/subscription members. Hysteria 2 discards its shared QUIC connection and

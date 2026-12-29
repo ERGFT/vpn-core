@@ -111,13 +111,15 @@ SDK позволяет встроить `vpn-core` как сетевое ядр�
 
 ## Возможности и статус
 
+См. [автоматическую таблицу флагов](docs/ARCHITECTURE.md) и [примеры сборки](docs/FEATURES.md). В обычную сборку входит экспериментальный VMess AEAD. Флаг `tuic` включает TUIC v5, `anytls` — AnyTLS для TCP, `masque` — CONNECT-UDP через HTTP/3. Для OpenVPN 3 нужен отдельный пакетный интерфейс Rust.
+
 | Слой | Возможности |
 |---|---|
-| Протоколы и flow | VLESS, Trojan, Hysteria 2, Shadowsocks AEAD (classic и SIP022/2022) и XTLS Vision |
+| Протоколы и flow | VLESS, Trojan, VMess AEAD, Hysteria 2, Shadowsocks AEAD (classic и SIP022/2022) и XTLS Vision |
 | Защита соединения | REALITY и TLS |
 | Транспорты | TCP, WebSocket, gRPC, HTTPUpgrade и XHTTP |
 | Входы | SOCKS5, HTTP и mixed |
-| Выходы | Включают VLESS, Trojan, Hysteria 2, Shadowsocks (classic и SIP022/2022), direct, block, DNS и группы серверов. SOCKS5 и HTTP CONNECT поддерживаются только для TCP и только в формате sing-box; там же доступны цепочки `detour` |
+| Выходы | Включают VLESS, Trojan, VMess AEAD, Hysteria 2, Shadowsocks (classic и SIP022/2022), direct, block, DNS и группы серверов. SOCKS5 и HTTP CONNECT поддерживаются только для TCP и только в формате sing-box; там же доступны цепочки `detour` |
 | Конфигурация | Поддерживаемые подмножества форматов Xray-core и sing-box; правила, группы серверов и подписки |
 | Сеть и маршрутизация | UDP в VLESS через XUDP, Hysteria 2, Shadowsocks classic и SIP022/2022, DNS (DoH/DoT/DoQ), TUN, kill switch и выбор IPv4/IPv6 (Happy Eyeballs) |
 | Управление и платформенная интеграция | Локальный Clash API, панели metacubexd и yacd, systemd и служба Windows; Android/iOS через C ABI остаются экспериментальными, адаптер iOS `NEPacketTunnelFlow` не поставляется |
