@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Check newly introduced objects and PR text without logging user input."""
 import json
 import os
