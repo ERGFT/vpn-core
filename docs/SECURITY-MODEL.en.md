@@ -83,6 +83,8 @@ Rust embedders can call `reality_core::transport::bind_hybrid_runtime` instead o
 
 In the strict runtime, the core TLS and QUIC builders require TLS 1.3 with X25519MLKEM768. Ordinary TLS uses the standard rustls profile. TCP TLS streams (including REALITY) are checked before being returned. Debug logging reports the negotiated TLS version and group, without keys. QUIC restricts the provider to the hybrid group. The policy covers encrypted DNS using these builders. It does not change peer authentication, prevent selection of a different outbound, upgrade plaintext or cover separate TLS implementations. Direct users of raw client configurations must verify negotiation themselves.
 
+Run `python scripts/interop_hybrid.py` with Go 1.26+, Python 3 and the project Rust toolchain for an independent loopback check. The temporary Go TLS and quic-go peer reports its selected TLS version and group after an application byte. The probe checks both modes with hybrid-only, X25519-only and mixed TLS 1.3 peers, plus a TLS 1.2 TCP peer. QUIC uses a private test ALPN, without HTTP/3. Only a temporary localhost certificate is trusted. The test is opt-in and does not modify production dependencies.
+
 ## If an attacker is on the same Wi-Fi network
 
 What they **cannot** do (with `security=reality` or `tls`):
