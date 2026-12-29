@@ -6,6 +6,18 @@ The full list of `vpn-core` engine and SDK/C ABI capabilities, plus the separate
 
 Use the [project map](PROJECT_MAP.en.md) to locate an implementation. Version `0.2.0` retires connection pools on network changes and reserves new listener ports before switching rules.
 
+## Selecting protocols at build time
+
+Build one package at a time. Cargo combines features across selected packages.
+The default build includes `shadowsocks`, `hysteria2` and the experimental `vmess` library.
+To keep only Shadowsocks from this list, use the following command.
+
+```sh
+cargo build --locked --release -p reality-ffi --no-default-features --features shadowsocks
+```
+
+Use `reality-client` for the CLI or `reality-core` for Rust. Omit `--features shadowsocks` to remove all three. VLESS, Trojan, HTTP CONNECT, SOCKS5 and shared QUIC remain. Disabled outbounds cannot be used. The VMess flag alone does not provide a working outbound.
+
 ## Features
 
 Statuses:

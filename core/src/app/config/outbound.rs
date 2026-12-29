@@ -211,6 +211,7 @@ impl OutboundConfig {
         }
     }
 
+    #[cfg(feature = "hysteria2")]
     pub(crate) fn hysteria2_link(&self) -> Option<&SecretSource> {
         match &self.settings {
             OutboundSettings::Hysteria2(settings) => Some(&settings.link),
@@ -218,6 +219,7 @@ impl OutboundConfig {
         }
     }
 
+    #[cfg(feature = "hysteria2")]
     pub(crate) fn hysteria2_ca_file(&self) -> Option<&PathBuf> {
         match &self.settings {
             OutboundSettings::Hysteria2(settings) => settings.ca_file.as_ref(),
@@ -225,6 +227,7 @@ impl OutboundConfig {
         }
     }
 
+    #[cfg(feature = "shadowsocks")]
     pub(crate) fn shadowsocks_link(&self) -> Option<&SecretSource> {
         match &self.settings {
             OutboundSettings::Shadowsocks(settings) => Some(&settings.link),

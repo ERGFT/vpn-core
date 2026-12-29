@@ -14,8 +14,14 @@ description = "Ядро как библиотека: C ABI для приложе
 name = "reality"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+default = ["vmess", "hysteria2", "shadowsocks"]
+vmess = ["reality-core/vmess"]
+hysteria2 = ["reality-core/hysteria2"]
+shadowsocks = ["reality-core/shadowsocks"]
+
 [dependencies]
-reality-core = { path = "../core" }
+reality-core = { default-features = false, path = "../core" }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

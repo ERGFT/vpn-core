@@ -14,7 +14,7 @@ name = "reality-client"
 path = "src/main.rs"
 
 [dependencies]
-reality-core = { path = "../../core" }
+reality-core = { default-features = false, path = "../../core" }
 tokio.workspace = true
 clap.workspace = true
 anyhow.workspace = true
@@ -24,6 +24,10 @@ tracing-appender = "0.2"
 mimalloc = { version = "0.1.52", optional = true }
 
 [features]
+default = ["vmess", "hysteria2", "shadowsocks"]
+vmess = ["reality-core/vmess"]
+hysteria2 = ["reality-core/hysteria2"]
+shadowsocks = ["reality-core/shadowsocks"]
 mimalloc = ["dep:mimalloc"]
 
 [target.'cfg(windows)'.dependencies]

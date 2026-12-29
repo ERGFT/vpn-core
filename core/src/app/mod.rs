@@ -31,6 +31,7 @@ pub mod group;
 pub mod http_client;
 pub mod http_connect_out;
 pub mod http_in;
+#[cfg(feature = "hysteria2")]
 pub mod hysteria2_out;
 mod matchers;
 pub mod outbound;
@@ -39,6 +40,7 @@ pub mod proxy_in;
 pub mod router;
 pub mod rules;
 pub mod ruleset;
+#[cfg(feature = "shadowsocks")]
 pub mod shadowsocks_out;
 pub mod sniff;
 pub mod sniff_quic;
@@ -919,6 +921,7 @@ mod outbound_detour_tests {
     use super::*;
 
     #[test]
+    #[cfg(feature = "hysteria2")]
     fn subscription_factory_builds_hysteria2_outbound() {
         let outbound = server_from_link(
             "sub/node",
@@ -1051,14 +1054,21 @@ fn server_from_link(
     if scheme
         .is_some_and(|scheme| matches!(scheme.to_ascii_lowercase().as_str(), "hysteria2" | "hy2"))
     {
-        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
-            return Err(Error::Config(format!(
+        #[cfg(not(feature = "hysteria2"))]
+        return Err(Error::Config(
+            "protocol disabled at build time: hysteria2".into(),
+        ));
+        #[cfg(feature = "hysteria2")]
+        {
+            if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+                return Err(Error::Config(format!(
                 "подписка {tag}: allow_insecure, mux и fragment не поддерживаются для Hysteria 2"
             )));
+            }
+            let config = crate::hysteria2::Hysteria2Config::parse(link)?;
+            crate::hysteria2_transport::validate_supported_options(&config)?;
+            return Ok(Arc::new(hysteria2_out::Hysteria2Outbound::new(tag, config)));
         }
-        let config = crate::hysteria2::Hysteria2Config::parse(link)?;
-        crate::hysteria2_transport::validate_supported_options(&config)?;
-        return Ok(Arc::new(hysteria2_out::Hysteria2Outbound::new(tag, config)));
     }
     if link.starts_with("trojan://") {
         return Ok(Arc::new(trojan_from_link(
@@ -1071,14 +1081,21 @@ fn server_from_link(
         )?));
     }
     if link.starts_with("ss://") {
-        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
-            return Err(Error::Config(format!(
-                "подписка {tag}: allow_insecure, mux и fragment не применимы к Shadowsocks"
-            )));
+        #[cfg(not(feature = "shadowsocks"))]
+        return Err(Error::Config(
+            "protocol disabled at build time: shadowsocks".into(),
+        ));
+        #[cfg(feature = "shadowsocks")]
+        {
+            if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+                return Err(Error::Config(format!(
+                    "подписка {tag}: allow_insecure, mux и fragment не применимы к Shadowsocks"
+                )));
+            }
+            return Ok(Arc::new(shadowsocks_out::ShadowsocksOutbound::from_link(
+                tag, link,
+            )?));
         }
-        return Ok(Arc::new(shadowsocks_out::ShadowsocksOutbound::from_link(
-            tag, link,
-        )?));
     }
     let mut v = vless_from_link(
         tag,
