@@ -337,6 +337,19 @@ impl Tracker {
         )
     }
 
+    /// Drop retired tags only after a successful reload. A live connection
+    /// keeps its traffic counter until a later reload, even if its tag is gone.
+    pub(super) fn retain_outbounds(&self, tags: &std::collections::HashSet<&str>) {
+        self.per_outbound
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|tag, traffic| tags.contains(tag.as_str()) || Arc::strong_count(traffic) > 1);
+        self.delays
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|tag, _| tags.contains(tag.as_str()));
+    }
+
     pub fn summary(&self) -> Summary {
         let mut outbounds: Vec<OutboundTraffic> = self
             .per_outbound

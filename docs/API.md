@@ -93,6 +93,9 @@ curl -H "$T" "http://127.0.0.1:9090/dns/query?name=example.com&type=A"
 `GET /groups`, `PUT /groups/{tag}`, `POST /groups/{tag}/check`,
 `POST /subscriptions/{tag}/update`, `POST /reload` (с замечаниями в ответе).
 
+При успешной перезагрузке `/stats` удаляет счётчики выбывших выходов без
+активных соединений. Общий объём трафика сохраняется.
+
 **Смена настроек через API** — клиенту не нужно самому писать файл и
 перезапускать ядро:
 
