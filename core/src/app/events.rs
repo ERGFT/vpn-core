@@ -223,10 +223,10 @@ impl tracing::field::Visit for Fields {
     }
 }
 
-/// Память процесса, байт (Linux — VmRSS, Windows — рабочий набор;
+/// Память процесса, байт (Linux и Android — VmRSS, Windows — рабочий набор;
 /// где узнать нечем — 0).
 pub fn memory_in_use() -> u64 {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         std::fs::read_to_string("/proc/self/status")
             .ok()
@@ -256,7 +256,7 @@ pub fn memory_in_use() -> u64 {
             }
         }
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
     {
         0
     }
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(level_rank("loud"), None);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     #[test]
     fn memory_is_known() {
         assert!(memory_in_use() > 1 << 20);
