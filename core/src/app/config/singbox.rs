@@ -290,6 +290,7 @@ fn outbound(o: Obj<'_>) -> Result<OutboundConfig> {
         "fallback" => OutboundKind::Fallback,
         "hysteria2" => OutboundKind::Hysteria2,
         "shadowsocks" => OutboundKind::Shadowsocks,
+        "masque" => OutboundKind::Masque,
         "anytls" => OutboundKind::Anytls,
         "tuic" => OutboundKind::Tuic,
         "vmess" => OutboundKind::Vmess,
@@ -310,7 +311,7 @@ fn outbound(o: Obj<'_>) -> Result<OutboundConfig> {
     }
     match kind {
         OutboundKind::Vless | OutboundKind::Trojan => server(&o, &mut out)?,
-        OutboundKind::Anytls | OutboundKind::Tuic | OutboundKind::Vmess => {
+        OutboundKind::Masque | OutboundKind::Anytls | OutboundKind::Tuic | OutboundKind::Vmess => {
             out.link = o.str("link")?;
             out.link_file = o.str("link_file")?.map(PathBuf::from);
         }

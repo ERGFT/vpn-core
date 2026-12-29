@@ -35,6 +35,8 @@ pub mod http_connect_out;
 pub mod http_in;
 #[cfg(feature = "hysteria2")]
 pub mod hysteria2_out;
+#[cfg(feature = "masque")]
+pub mod masque_out;
 mod matchers;
 pub mod outbound;
 mod outbound_factory;
@@ -1056,6 +1058,16 @@ fn server_from_link(
     link: &str,
     o: subscription::ServerOpts,
 ) -> Result<Arc<dyn Outbound>> {
+    #[cfg(feature = "masque")]
+    if link.starts_with("masque://") {
+        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+            return Err(Error::Config(
+                "MASQUE: allow_insecure, mux and fragment are unsupported".into(),
+            ));
+        }
+        let outbound = masque_out::MasqueOutbound::from_link(tag, link)?;
+        return Ok(Arc::new(outbound));
+    }
     #[cfg(feature = "anytls")]
     if link.starts_with("anytls://") {
         if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {

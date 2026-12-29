@@ -26,6 +26,10 @@ Use `cargo build -p reality-ffi --locked --no-default-features --features tuic` 
 
 Build with `cargo build -p reality-ffi --locked --no-default-features --features anytls`. The `anytls` outbound accepts `link`, `link_file` and URI subscriptions. Use `anytls://PASSWORD@host:443?sni=example.org` with a percent-encoded password. TLS verification is mandatory. This experimental client opens one session per TCP connection. UDP and session reuse are unsupported.
 
+### MASQUE CONNECT-UDP
+
+Build with `cargo build -p reality-ffi --locked --no-default-features --features masque`. The experimental `masque` outbound accepts `masque://host:443` via `link`, `link_file` and URI lists. It uses HTTP/3 with certificate verification, the default RFC 9298 path and HTTP Datagrams. Route only UDP to this outbound. TCP returns an error. CONNECT-IP and proxy authentication are unsupported. Each association accepts up to 32 targets. Loopback testing uses the same library for both endpoints.
+
 ## Features
 
 Statuses:
