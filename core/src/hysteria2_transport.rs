@@ -193,41 +193,55 @@ pub(crate) async fn connect(
             }
         };
 
-        let (mut h3_connection, mut sender) =
-            match h3::client::new(h3_quinn::Connection::new(connection.clone())).await {
-                Ok(client) => client,
-                Err(error) => {
-                    connection.close(0u32.into(), b"HTTP/3 setup failed");
-                    last_error = Some(Error::Protocol(format!(
-                        "Hysteria 2: HTTP/3 setup failed: {error}"
-                    )));
-                    continue;
-                }
-            };
-        let driver = tokio::spawn(async move {
-            let error = std::future::poll_fn(|cx| h3_connection.poll_close(cx)).await;
-            tracing::debug!(error = %error, "Hysteria 2: HTTP/3 connection closed");
-        });
-
+        // A peer may withhold stream credit even after a successful QUIC
+        // handshake. Bound HTTP/3 setup as well as the authentication request.
+        let setup = h3::client::new(h3_quinn::Connection::new(connection.clone()));
+        let (mut h3_connection, mut sender) = match tokio::time::timeout(AUTH_TIMEOUT, setup).await
+        {
+            Ok(Ok(client)) => client,
+            Ok(Err(error)) => {
+                connection.close(0u32.into(), b"HTTP/3 setup failed");
+                last_error = Some(Error::Protocol(format!(
+                    "Hysteria 2: HTTP/3 setup failed: {error}"
+                )));
+                continue;
+            }
+            Err(_) => {
+                connection.close(0u32.into(), b"HTTP/3 setup timed out");
+                last_error = Some(Error::Protocol("Hysteria 2: HTTP/3 setup timed out".into()));
+                continue;
+            }
+        };
         let authenticated = tokio::time::timeout(AUTH_TIMEOUT, async {
-            authenticate(&mut sender, &connection, config).await
+            // Drive HTTP/3 inline so cancellation cannot detach a background
+            // task while the handshake is still in progress.
+            tokio::select! {
+                auth = authenticate(&mut sender, &connection, config) => auth,
+                error = std::future::poll_fn(|cx| h3_connection.poll_close(cx)) => {
+                    Err(Error::Protocol(format!(
+                        "Hysteria 2: HTTP/3 closed during authentication: {error}"
+                    )))
+                }
+            }
         })
         .await;
         let auth = match authenticated {
-            Ok(Ok(auth)) => auth,
+            Ok(Ok(client)) => client,
             Ok(Err(error)) => {
                 connection.close(0u32.into(), b"authentication failed");
-                driver.abort();
                 return Err(error);
             }
             Err(_) => {
                 connection.close(0u32.into(), b"authentication timed out");
-                driver.abort();
                 return Err(Error::Protocol(
                     "Hysteria 2: authentication request timed out".into(),
                 ));
             }
         };
+        let driver = tokio::spawn(async move {
+            let error = std::future::poll_fn(|cx| h3_connection.poll_close(cx)).await;
+            tracing::debug!(error = %error, "Hysteria 2: HTTP/3 connection closed");
+        });
 
         let datagram_overhead = if matches!(
             config.obfuscation.as_ref(),
