@@ -68,6 +68,8 @@ pub mod trojan;
 pub mod vless;
 #[cfg(feature = "vmess")]
 pub mod vmess;
+#[cfg(feature = "wireguard")]
+pub mod wireguard;
 
 pub use error::{Error, Result};
 

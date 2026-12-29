@@ -60,6 +60,7 @@ Build each package separately. A dash means that the package does not expose a m
 | `shadowsocks` | default | default | default |
 | `tuic` | opt-in | opt-in | opt-in |
 | `vmess` | default | default | default |
+| `wireguard` | opt-in | — | — |
 <!-- /generated:outbounds -->
 
 Rules that run through the whole code base:

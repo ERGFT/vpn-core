@@ -111,7 +111,7 @@ SDK позволяет встроить `vpn-core` как сетевое ядр�
 
 ## Возможности и статус
 
-См. [автоматическую таблицу флагов](docs/ARCHITECTURE.md) и [примеры сборки](docs/FEATURES.md). В обычную сборку входит экспериментальный VMess AEAD. Флаг `tuic` включает TUIC v5, `anytls` — AnyTLS для TCP, `masque` — CONNECT-UDP через HTTP/3. Для OpenVPN 3 нужен отдельный пакетный интерфейс Rust.
+См. [автоматическую таблицу флагов](docs/ARCHITECTURE.md) и [примеры сборки](docs/FEATURES.md). В обычную сборку входит экспериментальный VMess AEAD. Флаг `tuic` включает TUIC v5, `anytls` — AnyTLS для TCP, `masque` — CONNECT-UDP через HTTP/3. Для WireGuard и OpenVPN 3 предусмотрены отдельные пакетные интерфейсы Rust.
 
 | Слой | Возможности |
 |---|---|
