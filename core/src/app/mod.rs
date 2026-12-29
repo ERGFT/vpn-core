@@ -184,7 +184,6 @@ pub struct App {
     core: Core,
     routers: Arc<RouterHandle>,
     tracker: Arc<Tracker>,
-    config: Config,
     /// Настройки API и токен.
     api: Option<(api::ApiConfig, String)>,
 }
@@ -200,7 +199,6 @@ struct Live {
 }
 
 struct State {
-    config: Config,
     dns: Option<Arc<Dns>>,
     /// Проверки групп и обновление подписок.
     core_tasks: AbortOnDrop,
@@ -212,6 +210,8 @@ struct State {
 pub struct Controller {
     routers: Arc<RouterHandle>,
     tracker: Arc<Tracker>,
+    // The API listener is created once and survives configuration reloads.
+    startup_api: Option<api::ApiConfig>,
     state: std::sync::Mutex<State>,
     outbounds: std::sync::RwLock<Vec<Arc<dyn Outbound>>>,
     groups: std::sync::RwLock<Vec<Arc<Group>>>,
@@ -1399,7 +1399,6 @@ impl App {
             core,
             routers,
             tracker,
-            config: cfg.clone(),
             api,
         })
     }
@@ -1412,7 +1411,6 @@ impl App {
             core,
             routers,
             tracker,
-            config,
             api,
         } = self;
         let Core {
@@ -1549,8 +1547,8 @@ impl App {
         let ctl = Arc::new(Controller {
             routers,
             tracker: tracker.clone(),
+            startup_api: api.as_ref().map(|(cfg, _)| cfg.clone()),
             state: std::sync::Mutex::new(State {
-                config,
                 dns,
                 core_tasks,
                 inbounds: live,
@@ -1597,7 +1595,6 @@ impl App {
 }
 
 struct ReloadPlan {
-    config: Config,
     router: router::Router,
     core: Core,
     keys: Vec<String>,
@@ -1735,12 +1732,12 @@ impl Controller {
 
     async fn prepare_reload(&self, new: Config) -> Result<ReloadPlan> {
         let tags = inbound_tags(&new)?;
-        let (old_dns, old_api) = {
+        let old_dns = {
             let st = self
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (st.dns.clone(), st.config.api.clone())
+            st.dns.clone()
         };
         if let Some(d) = &old_dns {
             d.save();
@@ -1748,7 +1745,7 @@ impl Controller {
         let (router, core) = build_core(&new, &tags, self.tracker.clone(), old_dns.as_ref())?;
         let built = build_inbounds(&new, &tags, core.dns.as_ref(), &self.routers)?;
         let mut notes = Vec::new();
-        if new.api != old_api {
+        if new.api != self.startup_api {
             notes.push("api: изменения вступят в силу после перезапуска".to_string());
         }
 
@@ -1793,7 +1790,6 @@ impl Controller {
             listeners.push(bind_listener(b, reuse).await?);
         }
         Ok(ReloadPlan {
-            config: new,
             router,
             core,
             keys,
@@ -1804,7 +1800,6 @@ impl Controller {
 
     fn publish_reload(&self, plan: ReloadPlan) -> Vec<String> {
         let ReloadPlan {
-            config: new,
             router,
             core,
             keys,
@@ -1859,7 +1854,6 @@ impl Controller {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             st.core_tasks = core_tasks;
             st.dns = dns;
-            st.config = new;
             st.inbounds
                 .retain(|l| l.kind == InboundKind::Tun || keys.contains(&l.key));
             st.inbounds.extend(

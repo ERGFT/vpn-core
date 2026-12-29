@@ -164,7 +164,9 @@ streams at a time.
   rules, DNS, groups and subscriptions apply immediately to new
   connections, open ones keep the old ones; group selections and the mode
   are kept. Inbounds are restarted only if their settings changed; the TUN
-  inbound and the API — after a program restart. The fake-IP table is reused when its settings are unchanged.
+  inbound and the API — after a program restart. Every successful `/reload` returns a warning in
+  `notes` while API settings differ from startup. Restoring the original API
+  settings clears the warning. The fake-IP table is reused when its settings are unchanged.
 - Presets (after your own rules, so your rules can override them):
   `block-ads` (geosite `category-ads-all` → the first `block`),
   `private-direct` (private addresses, `.local`, `.lan` → the first

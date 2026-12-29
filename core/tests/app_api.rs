@@ -359,6 +359,23 @@ async fn reload_via_api_from_file() {
     let (mut s, rep) = socks_connect(r.listen_addrs[0], echo).await;
     assert_eq!(rep, 0);
     assert!(echo_ok(&mut s, b"x").await);
+    // Compare every request with the startup listener, even after a successful reload.
+    let pending = base("direct", "").replace("127.0.0.1:0", "127.0.0.1:9091");
+    std::fs::write(&path, pending).unwrap();
+    for _ in 0..2 {
+        let (status, reply) = authed(a, "POST", "/reload", None).await;
+        assert_eq!(status, 200);
+        assert!(
+            reply["notes"][0]
+                .as_str()
+                .is_some_and(|s| s.starts_with("api:")),
+            "{reply}"
+        );
+    }
+    std::fs::write(&path, base("direct", "")).unwrap();
+    let (status, reply) = authed(a, "POST", "/reload", None).await;
+    assert_eq!(status, 200);
+    assert_eq!(reply["notes"], serde_json::json!([]));
     // Битый файл — 400, старые настройки остаются.
     std::fs::write(&path, r#"{"inbounds": [{"type": "carrier-pigeon"}]}"#).unwrap();
     assert_eq!(authed(a, "POST", "/reload", None).await.0, 400);
