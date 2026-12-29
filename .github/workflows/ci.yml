@@ -205,6 +205,8 @@ jobs:
         run: |
           python scripts/check_ffi_abi.py
           python scripts/test_check_ffi_abi.py
+      - name: OpenVPN 3 native profile check
+        run: cargo test --locked -p reality-core --lib --no-default-features --features openvpn openvpn::tests
       - name: scripts/ci.sh
         run: bash scripts/ci.sh
       - name: Check documentation against the compiled client

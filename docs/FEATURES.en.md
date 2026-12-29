@@ -30,6 +30,12 @@ Build with `cargo build -p reality-ffi --locked --no-default-features --features
 
 Build with `cargo build -p reality-ffi --locked --no-default-features --features masque`. The experimental `masque` outbound accepts `masque://host:443` via `link`, `link_file` and URI lists. It uses HTTP/3 with certificate verification, the default RFC 9298 path and HTTP Datagrams. Route only UDP to this outbound. TCP returns an error. CONNECT-IP and proxy authentication are unsupported. Each association accepts up to 32 targets. Loopback testing uses the same library for both endpoints.
 
+### OpenVPN 3
+
+Enable the Rust module with `cargo build --locked -p reality-core --no-default-features --features openvpn`. Building requires CMake, C++ and libclang. For Android, set the NDK, `ANDROID_PLATFORM` and system include paths for bindgen. Default builds exclude the native library.
+
+Implement [Platform](../core/src/openvpn.rs) for socket protection, L3 setup from server options, packet delivery and events. Pass a self-contained `.ovpn` to `Session::prepare` and supply `credentials` if required. Run blocking `connect` on a worker thread and keep a clone for `send`, `network_changed` and `stop`. The app owns addresses, DNS and routes. This experimental interface is Rust only. Testing covers profile evaluation and the disconnected state. Server traffic and system TUN remain unverified.
+
 ## Features
 
 Statuses:
