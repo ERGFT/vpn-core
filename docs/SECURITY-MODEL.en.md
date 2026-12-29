@@ -4,7 +4,7 @@
 
 Which security properties the client provides, the conditions under which they hold, and the remaining threats. How to report a vulnerability — [SECURITY.md](../SECURITY.md).
 
-**Sharing boundaries.** HTTP pools account for the contents of custom trust stores. An empty custom store differs from the built-in roots. A network change retires old pools. Server-address caching and HTTP pools are process-wide.
+**Sharing boundaries.** HTTP pools account for the contents of custom trust stores. An empty custom store differs from the built-in roots. A network change retires old pools. Each C SDK handle has its own server-address cache and HTTP/2 and HTTP/3 pools. Unregistered Rust runtimes share the default caches. Socket protection and UID callbacks remain process-wide.
 
 ## Security
 

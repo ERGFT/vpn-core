@@ -127,7 +127,7 @@ const SERVER_CACHE_STALE: Duration = Duration::from_secs(3600);
 type ServerCache =
     std::sync::Mutex<std::collections::HashMap<String, (Vec<SocketAddr>, std::time::Instant)>>;
 
-/// Process-wide owner shared by direct connections and TUN bootstrap.
+/// Cache shared by direct connections and TUN bootstrap in a transport scope.
 #[derive(Default)]
 struct ServerAddresses {
     cache: ServerCache,
@@ -135,18 +135,20 @@ struct ServerAddresses {
     generation: AtomicU64,
 }
 
-fn addresses() -> &'static ServerAddresses {
-    static ADDRESSES: std::sync::OnceLock<ServerAddresses> = std::sync::OnceLock::new();
-    ADDRESSES.get_or_init(Default::default)
+static ADDRESSES: std::sync::LazyLock<reality_transport::runtime::RuntimeLocal<ServerAddresses>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(super) fn bind_runtime(handle: &tokio::runtime::Handle) -> Option<impl Send + Sync + 'static> {
+    ADDRESSES.bind(handle)
 }
 
 // Construct before spawn so even a runtime stopped before the first poll
 // releases the refresh slot. New generations have distinct keys.
-struct RefreshSlot((u64, String));
+struct RefreshSlot((u64, String), Arc<ServerAddresses>);
 
 impl Drop for RefreshSlot {
     fn drop(&mut self) {
-        addresses()
+        self.1
             .refreshing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -158,13 +160,14 @@ impl Drop for RefreshSlot {
 /// The generation also prevents a DNS request started on the old network
 /// from repopulating the cache after invalidation.
 pub fn network_changed() {
-    let mut cache = addresses()
+    let addresses = ADDRESSES.current();
+    let mut cache = addresses
         .cache
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    addresses().generation.fetch_add(1, Ordering::AcqRel);
+    addresses.generation.fetch_add(1, Ordering::AcqRel);
     cache.clear();
-    addresses()
+    addresses
         .refreshing
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -197,16 +200,17 @@ pub fn set_tun_resolver(r: Option<Arc<HostResolver>>) {
 /// узнать адрес сервера через сам сервер, пришлось бы уже быть к нему
 /// подключённым.
 pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
+    let addresses = ADDRESSES.current();
     let key = format!("{host}:{port}");
     loop {
-        let generation = addresses().generation.load(Ordering::Acquire);
-        let cached = addresses()
+        let generation = addresses.generation.load(Ordering::Acquire);
+        let cached = addresses
             .cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&key)
             .cloned();
-        if addresses().generation.load(Ordering::Acquire) != generation {
+        if addresses.generation.load(Ordering::Acquire) != generation {
             continue;
         }
         if let Some((addrs, at)) = &cached {
@@ -220,28 +224,28 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                 let refresh_key = (generation, key.clone());
                 // Одно обновление на имя и поколение сети: запрос DNS,
                 // идущий к этому же серверу, не запустит бесконечный цикл.
-                if addresses()
+                if addresses
                     .refreshing
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .insert(refresh_key.clone())
                 {
-                    let slot = RefreshSlot(refresh_key);
+                    let slot = RefreshSlot(refresh_key, addresses.clone());
                     let (h, k) = (host.to_string(), key.clone());
                     tokio::spawn(async move {
-                        let _slot = slot;
+                        let addresses = &slot.1;
                         if let Ok(a) = resolve_host(&h, port).await {
-                            let mut cache = addresses()
+                            let mut cache = addresses
                                 .cache
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-                            if addresses().generation.load(Ordering::Acquire) == generation {
+                            if addresses.generation.load(Ordering::Acquire) == generation {
                                 cache.insert(k, (a, std::time::Instant::now()));
                             }
                         }
                     });
                 }
-                if addresses().generation.load(Ordering::Acquire) == generation {
+                if addresses.generation.load(Ordering::Acquire) == generation {
                     return Ok(addrs.clone());
                 }
                 continue;
@@ -249,14 +253,14 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
         }
         match resolve_host(host, port).await {
             Ok(addrs) => {
-                if addresses().generation.load(Ordering::Acquire) != generation {
+                if addresses.generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
-                let mut c = addresses()
+                let mut c = addresses
                     .cache
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if addresses().generation.load(Ordering::Acquire) != generation {
+                if addresses.generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
                 if c.len() > 64 {
@@ -266,7 +270,7 @@ pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
                 return Ok(addrs);
             }
             Err(e) => {
-                if addresses().generation.load(Ordering::Acquire) != generation {
+                if addresses.generation.load(Ordering::Acquire) != generation {
                     continue;
                 }
                 match cached {
@@ -902,6 +906,30 @@ mod connect_addrs_tests {
     use super::*;
     use std::net::{Ipv4Addr, Ipv6Addr};
     use std::sync::Mutex;
+
+    #[test]
+    fn sdk_runtime_isolates_address_cache_and_releases_it_on_drop() {
+        let a = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let b = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let owner = crate::transport::bind_runtime(a.handle()).unwrap();
+        let _other = crate::transport::bind_runtime(b.handle()).unwrap();
+        assert!(crate::transport::bind_runtime(a.handle()).is_none());
+        let cache = a.block_on(async {
+            resolve_server("127.0.0.1", 443).await.unwrap();
+            Arc::downgrade(&ADDRESSES.current())
+        });
+        b.block_on(async {
+            assert!(ADDRESSES.current().cache.lock().unwrap().is_empty());
+            network_changed();
+        });
+        assert_eq!(cache.upgrade().unwrap().cache.lock().unwrap().len(), 1);
+        drop(owner);
+        assert!(cache.upgrade().is_none());
+    }
 
     fn v4(last: u8, port: u16) -> SocketAddr {
         SocketAddr::from((Ipv4Addr::new(192, 0, 2, last), port))

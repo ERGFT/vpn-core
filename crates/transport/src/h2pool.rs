@@ -147,14 +147,22 @@ pub fn network_changed() {
     drop(retired);
 }
 
-fn pools() -> &'static Mutex<HashMap<String, Arc<dyn AnyPool>>> {
-    static P: std::sync::OnceLock<Mutex<HashMap<String, Arc<dyn AnyPool>>>> =
-        std::sync::OnceLock::new();
-    P.get_or_init(Default::default)
+type Pools = Mutex<HashMap<String, Arc<dyn AnyPool>>>;
+static REGISTRY: std::sync::LazyLock<crate::runtime::RuntimeLocal<Pools>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Private pool ownership for a dedicated embedding runtime.
+pub fn bind_runtime(handle: &tokio::runtime::Handle) -> Option<impl Send + Sync + 'static> {
+    REGISTRY.bind(handle)
+}
+
+fn pools() -> Arc<Pools> {
+    REGISTRY.current()
 }
 
 fn pool_for<S: Send + Sync + 'static>(key: &str) -> Arc<Pool<S>> {
-    let mut all = pools()
+    let registry = pools();
+    let mut all = registry
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(p) = all.get(key) {
