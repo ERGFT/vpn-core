@@ -24,6 +24,7 @@ tracing-appender = "0.2"
 mimalloc = { version = "0.1.52", optional = true }
 
 [features]
+tuic = ["reality-core/tuic"]
 default = ["vmess", "hysteria2", "shadowsocks"]
 vmess = ["reality-core/vmess"]
 hysteria2 = ["reality-core/hysteria2"]

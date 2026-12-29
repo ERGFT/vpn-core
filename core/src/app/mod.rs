@@ -48,6 +48,8 @@ pub mod socks_out;
 pub mod stats;
 pub mod subscription;
 pub mod trojan_out;
+#[cfg(feature = "tuic")]
+pub mod tuic_out;
 pub mod tun;
 pub mod vless_out;
 #[cfg(feature = "vmess")]
@@ -1052,6 +1054,16 @@ fn server_from_link(
     link: &str,
     o: subscription::ServerOpts,
 ) -> Result<Arc<dyn Outbound>> {
+    #[cfg(feature = "tuic")]
+    if link.starts_with("tuic://") {
+        if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {
+            return Err(Error::Config(
+                "TUIC v5: allow_insecure, mux and fragment are unsupported".into(),
+            ));
+        }
+        let outbound = tuic_out::TuicOutbound::from_link(tag, link)?;
+        return Ok(Arc::new(outbound));
+    }
     #[cfg(feature = "vmess")]
     if link.starts_with("vmess://") {
         if o.allow_insecure || o.mux.is_some() || o.fragment.is_some() {

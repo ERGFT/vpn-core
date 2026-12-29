@@ -14,12 +14,14 @@ name = "reality_core"
 path = "src/lib.rs"
 
 [features]
+tuic = ["dep:percent-encoding"]
 default = ["vmess", "hysteria2", "shadowsocks"]
 vmess = []
 hysteria2 = ["dep:blake2b_simd"]
 shadowsocks = ["dep:shadowsocks"]
 
 [dependencies]
+percent-encoding = { version = "2", optional = true }
 reality-transport = { path = "../crates/transport" }
 reality-net = { path = "../crates/net" }
 reality-relay = { path = "../crates/relay" }

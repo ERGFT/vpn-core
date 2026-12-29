@@ -15,6 +15,7 @@ name = "reality"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
+tuic = ["reality-core/tuic"]
 default = ["vmess", "hysteria2", "shadowsocks"]
 vmess = ["reality-core/vmess"]
 hysteria2 = ["reality-core/hysteria2"]

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(feature = "tuic")]
+use reality_core::app::{outbound::Outbound, tuic_out::TuicOutbound, Metadata, Network};
+use reality_net::Address;
+use std::{
+    process::{Child, Command},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, UdpSocket},
+};
+
+struct Server(Child, std::path::PathBuf);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        let _ = std::fs::remove_file(&self.1);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn tuic_v5_echo() {
+    let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let port = server.local_addr().unwrap().port();
+    let id = uuid::Uuid::new_v4();
+    let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(cert.cert.der().clone()).unwrap();
+    let config = serde_json::json!({"inbounds":[{"type":"tuic","listen":"127.0.0.1","listen_port":port,
+        "users":[{"uuid":id.to_string(),"password":"test@secret"}],
+        "tls":{"enabled":true,"alpn":["h3"],"certificate":cert.cert.pem(),"key":cert.key_pair.serialize_pem()}}]});
+    let path = std::env::temp_dir().join(format!("sb-{id}.json"));
+    std::fs::write(&path, config.to_string()).unwrap();
+    drop(server);
+    let mut server = Server(
+        Command::new(std::env::var_os("SING_BOX_BIN").unwrap())
+            .arg("run")
+            .arg("-c")
+            .arg(&path)
+            .spawn()
+            .unwrap(),
+        path,
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(server.0.try_wait().unwrap().is_none());
+    let link =
+        format!("tuic://{id}:test%40secret@127.0.0.1:{port}?sni=localhost&udp_relay_mode=quic");
+    let outbound = TuicOutbound::from_link("test", &link)
+        .unwrap()
+        .with_roots(roots);
+    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let udp_port = udp.local_addr().unwrap().port();
+    let mut meta = Metadata {
+        inbound: "test".into(),
+        source: "127.0.0.1:1".parse().unwrap(),
+        network: Network::Tcp,
+        target: Address::Ipv4(std::net::Ipv4Addr::LOCALHOST),
+        port: tcp.local_addr().unwrap().port(),
+        sniffed: None,
+        inbound_type: "socks",
+        user_id: None,
+        rule: None,
+    };
+    tokio::spawn(async move {
+        let (mut socket, _) = tcp.accept().await.unwrap();
+        let (mut r, mut w) = socket.split();
+        tokio::io::copy(&mut r, &mut w).await.unwrap();
+    });
+    tokio::spawn(async move {
+        let mut buf = [0; 1536];
+        let (n, a) = udp.recv_from(&mut buf).await.unwrap();
+        udp.send_to(&buf[..n], a).await.unwrap();
+    });
+    tokio::time::timeout(Duration::from_secs(12), async {
+        let mut stream = outbound.connect(&meta).await.unwrap();
+        stream.write_all(b"hello").await.unwrap();
+        stream.flush().await.unwrap();
+        let mut echo = [0; 5];
+        stream.read_exact(&mut echo).await.unwrap();
+        assert_eq!(&echo, b"hello");
+        meta.network = Network::Udp;
+        meta.port = udp_port;
+        let association = outbound.udp(&meta).await.unwrap();
+        association
+            .send(meta.target.clone(), udp_port, b"udp".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(
+            association.recv().await.unwrap(),
+            Some((meta.target, udp_port, b"udp".to_vec()))
+        );
+    })
+    .await
+    .unwrap()
+}
