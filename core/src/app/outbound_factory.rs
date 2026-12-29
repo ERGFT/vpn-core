@@ -38,6 +38,23 @@ pub(super) fn build_proxy(
                 "protocol disabled at build time: hysteria2".into(),
             ));
         }
+        OutboundKind::Masque => {
+            #[cfg(feature = "masque")]
+            {
+                let link = config
+                    .masque_link()
+                    .expect("MASQUE settings match outbound kind")
+                    .read()?;
+                Arc::new(super::masque_out::MasqueOutbound::from_link(
+                    config.tag.clone(),
+                    &link,
+                )?)
+            }
+            #[cfg(not(feature = "masque"))]
+            return Err(Error::Config(
+                "protocol disabled at build time: masque".into(),
+            ));
+        }
         OutboundKind::Anytls => {
             #[cfg(feature = "anytls")]
             {
@@ -141,7 +158,7 @@ pub(super) fn build_proxy(
         }
         _ => {
             return Err(Error::Config(format!(
-                "выход «{}»: фабрика собирает только VLESS, Trojan, AnyTLS, TUIC v5, VMess, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
+                "выход «{}»: фабрика собирает только VLESS, Trojan, MASQUE, AnyTLS, TUIC v5, VMess, Hysteria 2, Shadowsocks, SOCKS5 и HTTP CONNECT",
                 config.tag
             )));
         }

@@ -26,6 +26,10 @@ cargo build --locked --release -p reality-ffi --no-default-features --features s
 
 Сборка — `cargo build -p reality-ffi --locked --no-default-features --features anytls`. Выход `anytls` принимает `link`, `link_file` и ссылки из подписок. Пример формата — `anytls://PASSWORD@host:443?sni=example.org`. Специальные символы пароля кодируйте через проценты. Обязательна проверка TLS. Экспериментальный режим открывает отдельную сессию на каждое TCP-соединение. UDP и повторное использование сессий пока не поддерживаются.
 
+### MASQUE CONNECT-UDP
+
+Сборка — `cargo build -p reality-ffi --locked --no-default-features --features masque`. Экспериментальный выход `masque` принимает `masque://host:443` через `link`, `link_file` и списки ссылок. Используются HTTP/3, проверка сертификата, стандартный путь RFC 9298 и HTTP Datagrams. Настройте правило только для UDP. TCP возвращает ошибку, CONNECT-IP и авторизация прокси пока не реализованы. На ассоциацию доступно 32 назначения. Обмен проверен локально между клиентом и сервером одной библиотеки.
+
 ## Что умеет и чего нет
 
 Статусы:

@@ -47,7 +47,7 @@ Contents:
 The `reality-core` library accepts traffic via SOCKS5, HTTP, DNS and TUN. The router selects a proxy, direct connection or block action. The `reality-client` CLI uses the library. The graphical client lives in a separate project.
 
 <!-- generated:outbounds -->
-The [proxy factory](../core/src/app/outbound_factory.rs) constructs outbounds for VLESS, Trojan, Hysteria 2, AnyTLS, TUIC v5, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. See [features](FEATURES.en.md) for experimental status and tested combinations.
+The [proxy factory](../core/src/app/outbound_factory.rs) constructs outbounds for VLESS, Trojan, Hysteria 2, MASQUE CONNECT-UDP, AnyTLS, TUIC v5, VMess, Shadowsocks, SOCKS5, HTTP CONNECT. See [features](FEATURES.en.md) for experimental status and tested combinations.
 <!-- /generated:outbounds -->
 
 Rules that run through the whole code base:

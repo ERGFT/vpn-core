@@ -73,6 +73,7 @@ step "синтаксис сценария бенчмарка" bash -n scripts/st
 step "синтаксис сценария Hysteria interop" bash -n scripts/interop_hysteria2.sh
 step "cargo clippy (без предупреждений)" \
     cargo clippy --locked --workspace --all-targets -- -D warnings
+step "MASQUE CONNECT-UDP loopback" cargo test --locked -p reality-core --no-default-features --features masque --lib masque_out::tests
 step "cargo test --workspace" cargo test --locked --workspace
 
 if [[ $QUICK -eq 0 ]]; then

@@ -10,6 +10,8 @@ use base64::Engine;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NormalizedProtocol {
     Vless,
+    #[cfg(feature = "masque")]
+    Masque,
     #[cfg(feature = "anytls")]
     Anytls,
     #[cfg(feature = "tuic")]
@@ -24,6 +26,8 @@ pub(super) enum NormalizedProtocol {
 impl NormalizedProtocol {
     pub(super) fn as_str(self) -> &'static str {
         match self {
+            #[cfg(feature = "masque")]
+            Self::Masque => "masque",
             #[cfg(feature = "anytls")]
             Self::Anytls => "anytls",
             #[cfg(feature = "tuic")]
@@ -150,6 +154,27 @@ fn parse_lines(text: &str, out: &mut NormalizedSubscription) {
             continue;
         };
         let scheme = scheme.to_ascii_lowercase();
+        #[cfg(feature = "masque")]
+        if scheme == "masque" {
+            match crate::app::masque_out::MasqueOutbound::from_link("", line) {
+                Ok(config) => {
+                    use crate::app::outbound::Outbound;
+                    let name = rest
+                        .split_once('#')
+                        .map(|(_, n)| pct_decode(n))
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| config.server().map(|(h, _)| h))
+                        .unwrap_or_default();
+                    out.servers.push(NormalizedServer {
+                        protocol: NormalizedProtocol::Masque,
+                        name,
+                        link: line.to_string(),
+                    });
+                }
+                Err(_) => out.invalid += 1,
+            }
+            continue;
+        }
         #[cfg(feature = "anytls")]
         if scheme == "anytls" {
             match crate::app::anytls_out::AnytlsOutbound::from_link("", line) {

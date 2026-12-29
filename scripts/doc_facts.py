@@ -57,7 +57,7 @@ def outbounds(en):
     path = "core/src/app/outbound_factory.rs"
     kinds = re.findall(r"^ +OutboundKind::(\w+) =>", source(path).split("fn build_proxy(")[1]
                        .split("\n}")[0], re.M)
-    labels = {"Vless": "VLESS", "Anytls": "AnyTLS", "Tuic": "TUIC v5", "Vmess": "VMess", "Trojan": "Trojan", "Socks5": "SOCKS5",
+    labels = {"Vless": "VLESS", "Masque": "MASQUE CONNECT-UDP", "Anytls": "AnyTLS", "Tuic": "TUIC v5", "Vmess": "VMess", "Trojan": "Trojan", "Socks5": "SOCKS5",
               "Shadowsocks": "Shadowsocks", "HttpConnect": "HTTP CONNECT",
               "Hysteria2": "Hysteria 2"}
     if not kinds or len(kinds) != len(set(kinds)):
