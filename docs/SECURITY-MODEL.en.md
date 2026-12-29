@@ -85,6 +85,30 @@ In the strict runtime, the core TLS and QUIC builders require TLS 1.3 with X2551
 
 Run `python scripts/interop_hybrid.py` with Go 1.26+, Python 3 and the project Rust toolchain for an independent loopback check. The temporary Go TLS and quic-go peer reports its selected TLS version and group after an application byte. The probe checks both modes with hybrid-only, X25519-only and mixed TLS 1.3 peers, plus a TLS 1.2 TCP peer. QUIC uses a private test ALPN, without HTTP/3. Only a temporary localhost certificate is trusted. The test is opt-in and does not modify production dependencies.
 
+#### Loopback measurements
+
+Run `python scripts/interop_hybrid.py --bench NEW_DIRECTORY` for raw samples and a summary. Android 16 x86_64 emulator, release build of core d972155, Go 1.26.12 and quic-go v0.67.0 on the same emulator. Each of six rounds rotates the order of six cases. Each case uses a fresh process, 20 warmups and 200 measured connections without session tickets. Both mixed modes negotiated X25519MLKEM768. The X25519-only server used the default client.
+
+| Case | p50 ms | p95 ms | CPU ms | RSS KiB | Peak KiB |
+|---|---:|---:|---:|---:|---:|
+| TLS · X25519 | 0.739 | 1.123 | 0.492 | 6924 | 7168 |
+| TLS · mixed | 0.846 | 1.278 | 0.533 | 6976 | 7040 |
+| TLS · mixed + strict | 0.761 | 1.183 | 0.458 | 7040 | 7168 |
+| QUIC · X25519 | 1.072 | 1.853 | 1.083 | 11648 | 11800 |
+| QUIC · mixed | 1.269 | 2.583 | 1.150 | 11390 | 11644 |
+| QUIC · mixed + strict | 1.205 | 2.311 | 1.108 | 11518 | 11772 |
+
+Times include client configuration through handshake completion, excluding TCP connect, UDP endpoint setup and echo. CPU measures the entire client exchange including setup and echo (mean per connection from process ticks, 100 Hz). RSS is the median final client RSS, peak is the highest process high-water mark including warmup. Missing process metrics show as a dash.
+
+On this emulator strict mode showed no extra median latency on the mixed server. The strict TCP profile differs from the default, so this is not an isolated algorithm comparison. QUIC round medians overlapped (1.129–1.472 ms default, 1.111–1.249 ms strict). Do not extrapolate to physical devices, throughput, packet loss or WAN latency.
+
+The table records the initial Android session. An interrupted Windows run exposed a TCP reset during teardown. The Go fixture now waits for the TLS client to close. Both platforms then passed the 14 checks and repeated the same 7,200 timed exchanges per platform. The following p50 / p95 values in ms come from those complete repeats. Windows uses a native x86_64 build. Host load and emulator startup vary, so compare modes within each run only.
+
+| Platform | TLS mixed | TLS mixed strict | QUIC mixed | QUIC mixed strict |
+|---|---:|---:|---:|---:|
+| Android emulator | 1.697 / 6.058 | 1.554 / 6.181 | 3.605 / 8.550 | 3.101 / 7.553 |
+| Windows | 0.904 / 1.236 | 0.788 / 1.077 | 1.230 / 1.966 | 1.177 / 1.766 |
+
 ## If an attacker is on the same Wi-Fi network
 
 What they **cannot** do (with `security=reality` or `tls`):
