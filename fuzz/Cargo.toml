@@ -1,5 +1,5 @@
 # Фаззинг парсеров ядра (cargo-fuzz, libFuzzer; нужен nightly):
-#   cargo +nightly fuzz run srs -- -max_len=65536 -rss_limit_mb=2048
+#   cargo +nightly-2026-12-28 fuzz run srs -- -max_len=65536 -rss_limit_mb=2048
 # Вне workspace: свой Cargo.lock, свой [patch] — те же rustls и smoltcp из vendor/.
 [package]
 name = "reality-fuzz"
