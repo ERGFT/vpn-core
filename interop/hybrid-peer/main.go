@@ -55,6 +55,10 @@ func serve(ctx context.Context, cfg *tls.Config) string {
 				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 				if c.HandshakeContext(ctx) == nil {
 					reply(c, c.ConnectionState())
+					// Let the client send close_notify before closing TCP.
+					// Dropping unread data can cause a reset on Windows.
+					var end [1]byte
+					_, _ = c.Read(end[:])
 				}
 			}()
 		}

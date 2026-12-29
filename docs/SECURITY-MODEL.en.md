@@ -102,6 +102,13 @@ Times include client configuration through handshake completion, excluding TCP c
 
 On this emulator strict mode showed no extra median latency on the mixed server. The strict TCP profile differs from the default, so this is not an isolated algorithm comparison. QUIC round medians overlapped (1.129–1.472 ms default, 1.111–1.249 ms strict). Do not extrapolate to physical devices, throughput, packet loss or WAN latency.
 
+The table records the initial Android session. An interrupted Windows run exposed a TCP reset during teardown. The Go fixture now waits for the TLS client to close. Both platforms then passed the 14 checks and repeated the same 7,200 timed exchanges per platform. The following p50 / p95 values in ms come from those complete repeats. Windows uses a native x86_64 build. Host load and emulator startup vary, so compare modes within each run only.
+
+| Platform | TLS mixed | TLS mixed strict | QUIC mixed | QUIC mixed strict |
+|---|---:|---:|---:|---:|
+| Android emulator | 1.697 / 6.058 | 1.554 / 6.181 | 3.605 / 8.550 | 3.101 / 7.553 |
+| Windows | 0.904 / 1.236 | 0.788 / 1.077 | 1.230 / 1.966 | 1.177 / 1.766 |
+
 ## If an attacker is on the same Wi-Fi network
 
 What they **cannot** do (with `security=reality` or `tls`):
