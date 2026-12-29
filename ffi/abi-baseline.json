@@ -14,6 +14,7 @@
     "rc_set_log_callback": "int rc_set_log_callback(RcCore *core, const char *level, rc_callback cb, void *user);",
     "rc_set_protect": "void rc_set_protect(rc_protect cb, void *user);",
     "rc_start": "RcCore *rc_start(const char *config, const char *base_dir, int tun_fd, char **error);",
+    "rc_start_isolated": "RcCore *rc_start_isolated(const char *config, const char *base_dir, int tun_fd, rc_protect protect, rc_connection_owner owner, void *user, char **error);",
     "rc_stop": "void rc_stop(RcCore *core);",
     "rc_validate": "int rc_validate(const char *config, const char *base_dir);",
     "rc_version": "const char *rc_version(void);"

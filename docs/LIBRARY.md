@@ -213,6 +213,7 @@ rc_stop(core);
   переподключения пользовательских потоков нет — приложение должно повторить
   запросы по своей политике. Возвращает `0` при обработке, `-1` для NULL
   handle или внутренней ошибки.
+- **`rc_start_isolated(config, base_dir, tun_fd, protect, owner, user, &err)`** — Действуют те же правила владения FD, что у `rc_start`. Защита сокетов и определение UID получают общий для этого экземпляра `user` с начала запуска и при перезагрузках. NULL отключает соответствующий обработчик даже при наличии глобального. Для Android VPN передайте работающую защиту сокетов. Сохраняйте функции и контекст до возврата из остановки или неудачного запуска. Обработчики должны быть потокобезопасными, быстро возвращаться и не вызывать функции этого экземпляра. Системные маршруты и блокировка auto_route остаются общими.
 - **`rc_set_protect(cb, user)` и `rc_set_connection_owner(cb, user)`** —
   process-wide callbacks для защиты сокетов и определения UID. Зарегистрируйте
   их до `rc_start`. Они должны быть потокобезопасными и быстро возвращаться.
@@ -539,6 +540,7 @@ int rc_set_lock_dir(const char *dir);
 int rc_set_log_callback(RcCore *core, const char *level, rc_callback cb, void *user);
 void rc_set_protect(rc_protect cb, void *user);
 RcCore *rc_start(const char *config, const char *base_dir, int tun_fd, char **error);
+RcCore *rc_start_isolated(const char *config, const char *base_dir, int tun_fd, rc_protect protect, rc_connection_owner owner, void *user, char **error);
 void rc_stop(RcCore *core);
 int rc_validate(const char *config, const char *base_dir);
 const char *rc_version(void);

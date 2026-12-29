@@ -143,6 +143,15 @@ int rc_validate(const char *config, const char *base_dir);
  */
 RcCore *rc_start(const char *config, const char *base_dir, int tun_fd, char **error);
 
+/* Same ownership as rc_start. Private hooks share user and replace both
+ * process callbacks from startup through reload. NULL disables that hook.
+ * Hooks must be thread-safe, quick and never re-enter this handle. Keep them
+ * and user valid until rc_stop returns or a failed start returns. OS routes
+ * remain shared. Android VPN hosts must provide socket protection. */
+RcCore *rc_start_isolated(const char *config, const char *base_dir, int tun_fd,
+                          rc_protect protect, rc_connection_owner owner,
+                          void *user, char **error);
+
 /* Неблокирующая проверка: 1 — терминальная ошибка не получена; 0 — ошибка
  * или NULL. Ошибка сохраняется до перезапуска. Сериализовать с другими
  * операциями на живом handle, включая stop. Это не проверка интернета

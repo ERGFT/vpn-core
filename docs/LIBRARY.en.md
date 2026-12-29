@@ -224,6 +224,7 @@ rc_stop(core);
   application traffic, so the host must retry requests according to its own
   policy. Returns `0` when handled, or `-1` for a NULL handle or an internal
   error.
+- **`rc_start_isolated(config, base_dir, tun_fd, protect, owner, user, &err)`** — Use the same arguments and FD ownership as `rc_start`, plus private socket and UID callbacks sharing one `user`. They apply before startup traffic and across reloads. NULL disables the corresponding callback even if a process default exists. On Android VPN supply a working protect callback. Keep both hooks and context alive until stop returns or startup fails. Hooks must be thread-safe, return promptly and never re-enter this handle. System routes and the exclusive auto_route lock remain shared.
 - **`rc_set_protect(cb, user)` and `rc_set_connection_owner(cb, user)`** —
   process-wide callbacks for socket protection and UID lookup. Register them
   before `rc_start`. They must be thread-safe and return quickly. Replacing or
@@ -555,6 +556,7 @@ int rc_set_lock_dir(const char *dir);
 int rc_set_log_callback(RcCore *core, const char *level, rc_callback cb, void *user);
 void rc_set_protect(rc_protect cb, void *user);
 RcCore *rc_start(const char *config, const char *base_dir, int tun_fd, char **error);
+RcCore *rc_start_isolated(const char *config, const char *base_dir, int tun_fd, rc_protect protect, rc_connection_owner owner, void *user, char **error);
 void rc_stop(RcCore *core);
 int rc_validate(const char *config, const char *base_dir);
 const char *rc_version(void);

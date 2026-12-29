@@ -17,8 +17,8 @@
 
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
+use std::sync::{LazyLock, OnceLock};
 
 use tokio::net::{TcpSocket, UdpSocket};
 
@@ -36,18 +36,39 @@ pub type ProtectFn = dyn Fn(i64) -> bool + Send + Sync;
 
 static PROTECT: RwLock<Option<Protect>> = RwLock::new(None);
 static PROTECT_FN: RwLock<Option<Arc<ProtectFn>>> = RwLock::new(None);
-static TUN_ACTIVE: AtomicBool = AtomicBool::new(false);
+struct Callbacks {
+    protect: Option<Arc<ProtectFn>>,
+    owner: Option<Arc<crate::connection_owner::OwnerFn>>,
+}
 
-fn update_active() {
-    let on = PROTECT
+static LOCAL: LazyLock<reality_transport::runtime::RuntimeLocal<OnceLock<Callbacks>>> =
+    LazyLock::new(Default::default);
+
+/// Bind callbacks before starting the client. A missing callback explicitly
+/// disables that hook, even when a legacy process callback is installed.
+pub fn bind_callbacks(
+    handle: &tokio::runtime::Handle,
+    protect: Option<Arc<ProtectFn>>,
+    owner: Option<Arc<crate::connection_owner::OwnerFn>>,
+) -> Option<impl Send + Sync + 'static> {
+    let binding = LOCAL.bind(handle)?;
+    let _entered = handle.enter();
+    LOCAL.current().set(Callbacks { protect, owner }).ok()?;
+    Some(binding)
+}
+
+pub(crate) fn owner_override() -> Option<Option<Arc<crate::connection_owner::OwnerFn>>> {
+    LOCAL.current().get().map(|local| local.owner.clone())
+}
+
+fn callback() -> Option<Arc<ProtectFn>> {
+    if let Some(local) = LOCAL.current().get() {
+        return local.protect.clone();
+    }
+    PROTECT_FN
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .is_some()
-        || PROTECT_FN
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some();
-    TUN_ACTIVE.store(on, Ordering::SeqCst);
+        .clone()
 }
 
 /// Включить (или выключить — `None`) защиту для всех новых сокетов.
@@ -55,7 +76,6 @@ pub fn set(p: Option<Protect>) {
     *PROTECT
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = p;
-    update_active();
 }
 
 /// Защищать новые сокеты обратным вызовом приложения (Android
@@ -64,7 +84,6 @@ pub fn set_callback(f: Option<Arc<ProtectFn>>) {
     *PROTECT_FN
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = f;
-    update_active();
 }
 
 pub fn current() -> Option<Protect> {
@@ -76,15 +95,11 @@ pub fn current() -> Option<Protect> {
 /// Работает ли TUN с перехватом маршрутов (тогда системный DNS тоже идёт
 /// через клиент — см. `transport::tcp_tls::resolve_server`).
 pub fn tun_active() -> bool {
-    TUN_ACTIVE.load(Ordering::SeqCst)
+    current().is_some() || callback().is_some()
 }
 
 fn apply(sock: socket2::SockRef<'_>, v6: bool) -> io::Result<()> {
-    let cb = PROTECT_FN
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    if let Some(f) = cb {
+    if let Some(f) = callback() {
         #[cfg(unix)]
         let raw = std::os::fd::AsRawFd::as_raw_fd(&*sock) as i64;
         #[cfg(windows)]

@@ -22,10 +22,12 @@ pub fn set_callback(callback: Option<Arc<OwnerFn>>) {
 
 /// Один запрос на новый TCP/UDP-поток; отрицательного/бессрочного кеша нет.
 pub fn resolve(network: Network, source: SocketAddr, destination: SocketAddr) -> Option<u32> {
-    let callback = OWNER
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
+    let callback = crate::net_protect::owner_override().unwrap_or_else(|| {
+        OWNER
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    });
     callback.and_then(|callback| callback(network, source, destination))
 }
 

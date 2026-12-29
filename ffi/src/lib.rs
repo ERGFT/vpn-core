@@ -332,6 +332,65 @@ pub unsafe extern "C" fn rc_start(
     tun_fd: c_int,
     error: *mut *mut c_char,
 ) -> *mut RcCore {
+    // SAFETY: identical input and ownership contract.
+    unsafe { start_impl(config, base_dir, tun_fd, error, None) }
+}
+
+struct InstanceHooks {
+    protect: RcProtect,
+    owner: RcConnectionOwner,
+    user: *mut c_void,
+}
+
+struct HookGates([Option<Arc<CallbackGate>>; 2]);
+
+impl Drop for HookGates {
+    fn drop(&mut self) {
+        for gate in self.0.iter().flatten() {
+            gate.close_and_wait();
+        }
+    }
+}
+
+/// Start with private callbacks instead of process defaults, including during startup.
+///
+/// # Safety
+/// Same ownership rules as rc_start. Both hooks must be thread-safe and return
+/// promptly without re-entering the handle. Keep callbacks and user valid until
+/// rc_stop returns, or until this call returns on startup failure.
+#[no_mangle]
+pub unsafe extern "C" fn rc_start_isolated(
+    config: *const c_char,
+    base_dir: *const c_char,
+    tun_fd: c_int,
+    protect: RcProtect,
+    owner: RcConnectionOwner,
+    user: *mut c_void,
+    error: *mut *mut c_char,
+) -> *mut RcCore {
+    // SAFETY: the caller accepts the same contract plus the callback lifetimes.
+    unsafe {
+        start_impl(
+            config,
+            base_dir,
+            tun_fd,
+            error,
+            Some(InstanceHooks {
+                protect,
+                owner,
+                user,
+            }),
+        )
+    }
+}
+
+unsafe fn start_impl(
+    config: *const c_char,
+    base_dir: *const c_char,
+    tun_fd: c_int,
+    error: *mut *mut c_char,
+    hooks: Option<InstanceHooks>,
+) -> *mut RcCore {
     if tun_fd < -1 {
         set_error(
             error,
@@ -367,13 +426,23 @@ pub unsafe extern "C" fn rc_start(
         let transport = reality_core::transport::bind_runtime(rt.handle())
             .ok_or("transport runtime already registered")?;
         let logs = events::bind_logs(rt.handle()).ok_or("log runtime already registered")?;
+        let hooks = if let Some(hooks) = hooks {
+            let (protect, p) = protect_hook(hooks.protect, hooks.user);
+            let (owner, o) = connection_owner_hook(hooks.owner, hooks.user);
+            let gates = HookGates([p, o]);
+            let binding = reality_core::net_protect::bind_callbacks(rt.handle(), protect, owner)
+                .ok_or("callback runtime already registered")?;
+            Some((gates, binding))
+        } else {
+            None
+        };
         let running = rt
             .block_on(async { App::build(&cfg)?.start().await })
             .map_err(|e| e.to_string())?;
         let api = Api::embedded(running.tracker().clone(), running.controller());
         Ok(RcCore {
             rt: Some(rt),
-            _runtime_state: Box::new((transport, logs)),
+            _runtime_state: Box::new((hooks, transport, logs)),
             running: Some(running),
             api,
             base,
@@ -778,19 +847,14 @@ fn call(
     unsafe { cb(s.as_ptr(), user.ptr()) };
 }
 
-/// Защищать каждый новый сокет ядра обратным вызовом (Android:
-/// `VpnService.protect(fd)`), чтобы его трафик шёл мимо TUN. Вызывать до
-/// [`rc_start`]; действует на весь процесс. `cb` = NULL — перестать. Замена
-/// или снятие ждут уже выполняющийся вызов; после возврата прежние `cb` и
-/// `user` можно освободить. Callback должен быстро вернуться и не вызывать
-/// `rc_set_protect` повторно из самого себя.
-///
-/// # Safety
-/// `cb` и `user` — живы, пока защита активна; `cb` вызывается из разных
-/// потоков ядра.
-#[no_mangle]
-pub unsafe extern "C" fn rc_set_protect(cb: RcProtect, user: *mut c_void) {
-    let (f, next_gate) = match cb {
+fn protect_hook(
+    cb: RcProtect,
+    user: *mut c_void,
+) -> (
+    Option<Arc<reality_core::net_protect::ProtectFn>>,
+    Option<Arc<CallbackGate>>,
+) {
+    match cb {
         Some(cb) => {
             let user = User(user);
             let gate = Arc::new(CallbackGate::new());
@@ -805,7 +869,22 @@ pub unsafe extern "C" fn rc_set_protect(cb: RcProtect, user: *mut c_void) {
             (Some(f), Some(gate))
         }
         None => (None, None),
-    };
+    }
+}
+
+/// Защищать каждый новый сокет ядра обратным вызовом (Android:
+/// `VpnService.protect(fd)`), чтобы его трафик шёл мимо TUN. Вызывать до
+/// [`rc_start`]; действует на весь процесс. `cb` = NULL — перестать. Замена
+/// или снятие ждут уже выполняющийся вызов; после возврата прежние `cb` и
+/// `user` можно освободить. Callback должен быстро вернуться и не вызывать
+/// `rc_set_protect` повторно из самого себя.
+///
+/// # Safety
+/// `cb` и `user` — живы, пока защита активна; `cb` вызывается из разных
+/// потоков ядра.
+#[no_mangle]
+pub unsafe extern "C" fn rc_set_protect(cb: RcProtect, user: *mut c_void) {
+    let (f, next_gate) = protect_hook(cb, user);
     let mut slot = PROTECT_GATE.lock().unwrap();
     let previous = slot.take();
     reality_core::net_protect::set_callback(f);
@@ -816,17 +895,14 @@ pub unsafe extern "C" fn rc_set_protect(cb: RcProtect, user: *mut c_void) {
     }
 }
 
-/// Установить доверенный resolver UID для новых TUN-потоков.
-/// Вызывать до запуска; можно снять или заменить после начала работы.
-/// Замена/снятие ждут уже выполняющиеся вызовы, затем позволяют освободить
-/// старые `cb` и `user`. Callback не должен повторно вызывать эту функцию.
-///
-/// # Safety
-/// `cb` и `user` живут, пока resolver активен.
-/// Callback потокобезопасен, не блокирует и не переносит исключения через C ABI.
-#[no_mangle]
-pub unsafe extern "C" fn rc_set_connection_owner(cb: RcConnectionOwner, user: *mut c_void) {
-    let (resolver, next_gate) = match cb {
+fn connection_owner_hook(
+    cb: RcConnectionOwner,
+    user: *mut c_void,
+) -> (
+    Option<Arc<reality_core::connection_owner::OwnerFn>>,
+    Option<Arc<CallbackGate>>,
+) {
+    match cb {
         Some(cb) => {
             let user = User(user);
             let gate = Arc::new(CallbackGate::new());
@@ -849,7 +925,20 @@ pub unsafe extern "C" fn rc_set_connection_owner(cb: RcConnectionOwner, user: *m
             (Some(resolver), Some(gate))
         }
         None => (None, None),
-    };
+    }
+}
+
+/// Установить доверенный resolver UID для новых TUN-потоков.
+/// Вызывать до запуска; можно снять или заменить после начала работы.
+/// Замена/снятие ждут уже выполняющиеся вызовы, затем позволяют освободить
+/// старые `cb` и `user`. Callback не должен повторно вызывать эту функцию.
+///
+/// # Safety
+/// `cb` и `user` живут, пока resolver активен.
+/// Callback потокобезопасен, не блокирует и не переносит исключения через C ABI.
+#[no_mangle]
+pub unsafe extern "C" fn rc_set_connection_owner(cb: RcConnectionOwner, user: *mut c_void) {
+    let (resolver, next_gate) = connection_owner_hook(cb, user);
     let mut slot = CONNECTION_OWNER_GATE.lock().unwrap();
     let previous = slot.take();
     reality_core::connection_owner::set_callback(resolver);
@@ -883,6 +972,58 @@ mod connection_owner_tests {
             3 => 0,
             _ => -1,
         }
+    }
+
+    #[test]
+    fn isolated_hooks_follow_the_handle_and_survive_peer_stop() {
+        use reality_core::net_protect;
+        unsafe extern "C" fn protect(_: i64, user: *mut c_void) -> c_int {
+            i32::from(user as usize == 1)
+        }
+        let config = CString::new(r#"{"inbounds":[{"type":"socks","listen":"127.0.0.1","listen_port":0}],"outbounds":[{"type":"direct","tag":"direct"}]}"#).unwrap();
+        let start = |id: usize| {
+            // SAFETY: user is an integer token, never dereferenced.
+            let handle = unsafe {
+                rc_start_isolated(
+                    config.as_ptr(),
+                    std::ptr::null(),
+                    -1,
+                    Some(protect),
+                    Some(owner),
+                    id as *mut c_void,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert!(!handle.is_null());
+            handle
+        };
+        let check = |handle: *mut RcCore, expected, allowed| {
+            // SAFETY: this test serializes calls on live handles.
+            let rt = unsafe { &*handle }.rt.as_ref().unwrap();
+            rt.block_on(async {
+                assert_eq!(
+                    connection_owner::resolve(
+                        Network::Udp,
+                        "[fd00::2]:32100".parse().unwrap(),
+                        "[fd00::3]:443".parse().unwrap()
+                    ),
+                    expected
+                );
+                assert_eq!(
+                    net_protect::udp_bind("127.0.0.1:0".parse().unwrap()).is_ok(),
+                    allowed
+                );
+            });
+        };
+        let a = start(1);
+        let b = start(3);
+        check(a, Some(10001), true);
+        check(b, Some(0), false);
+        // SAFETY: each handle is stopped exactly once.
+        unsafe { rc_stop(a) };
+        check(b, Some(0), false);
+        // SAFETY: b is still live.
+        unsafe { rc_stop(b) };
     }
 
     #[test]
