@@ -20,8 +20,7 @@ fn required(name: &str) -> String {
         .unwrap_or_else(|_| panic!("{name} is required; run scripts/interop_hysteria2.sh"))
 }
 
-async fn start_app() -> Running {
-    let ports = required("HYSTERIA2_PORTS");
+async fn start_app(ports: &str) -> Running {
     let ca_file = serde_json::to_string(&required("HYSTERIA2_CA_FILE")).unwrap();
     let json = format!(
         r#"{{
@@ -201,7 +200,7 @@ async fn official_echo(strict: bool) {
     let tcp_target = tcp_echo().await;
     let udp_v4 = udp_echo_v4().await;
     let udp_v6 = udp_echo_v6().await;
-    let app = start_app().await;
+    let app = start_app(&required("HYSTERIA2_PORTS")).await;
 
     // A fresh outbound TCP relay must reach a real destination through the
     // production factory and SOCKS inbound.
@@ -345,4 +344,39 @@ async fn official_echo(strict: bool) {
         recovered_payload,
     )
     .await;
+}
+
+#[path = "support/impaired_link.rs"]
+mod impaired_link;
+
+#[tokio::test]
+#[ignore = "requires the pinned official Hysteria 2 server"]
+async fn strict_hybrid_recovers_after_packet_loss_and_outage() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    let port: u16 = required("HYSTERIA2_PORTS")
+        .split(',')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let link = impaired_link::Link::start(port).await;
+    let target = tcp_echo().await;
+    let app = start_app(&link.port.to_string()).await;
+    let mut tcp = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
+    tokio::time::timeout(TIMEOUT, async {
+        assert_eq!(socks_request(&mut tcp, 1, target).await.0, 0);
+        tcp.write_all(b"ready").await.unwrap();
+        let mut echo = [0; 5];
+        tcp.read_exact(&mut echo).await.unwrap();
+        assert_eq!(&echo, b"ready");
+    })
+    .await
+    .expect("initial loss must be recoverable");
+    link.assert_recovery(&mut tcp).await;
+    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let mut control = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
+    let (reply, relay) = socks_request(&mut control, 3, udp.local_addr().unwrap()).await;
+    assert_eq!(reply, 0);
+    udp_round_trip(&udp, relay, udp_echo_v4().await, b"restored", b"restored").await;
 }

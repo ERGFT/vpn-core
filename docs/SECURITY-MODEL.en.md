@@ -91,6 +91,12 @@ The Linux interop suite exercises strict hybrid mode against Xray-core (REALITY 
 
 The strict sing-box fixture sets `GODEBUG=tlsmlkem=1` on its child server only. On Windows the pinned 1.12.8 build rejected strict TUIC with TLS alert 40 before this opt-in. The default tests keep the server defaults. On Windows with a single-port Hysteria 2 v2.13.0 server, IPv4 UDP worked but the following IPv6 reply on the same association timed out in both modes. Keep this platform case open independently of Linux results.
 
+#### Simulated outage
+
+The ignored `recovers_after_packet_loss` cases in `interop_hysteria2` and `interop_singbox` use a local UDP relay for a single strict-mode QUIC client. The relay discards the first client packet, serially delays forwarded packets by 5, 15 and 10 ms in rotation, then drops both directions for 350 ms during a 4096-byte transfer. The tests require actual packet drops, no early response or EOF and an exact echo on the original stream after restoration. Hysteria 2 also checks a fresh IPv4 UDP request after recovery. Run through the Linux interop suite. No host routing changes are needed for the relay.
+
+In ten alternating Windows x86_64 release runs per protocol, all streams recovered. Median time from restoration to the complete echo was 382.5 ms for Hysteria 2 (265–872 ms) and 319.5 ms for TUIC v5 (294–947 ms). These times exclude the outage. Queueing and local scheduling affect them. This does not model changing IP addresses, long outages or delivery guarantees for UDP.
+
 #### Loopback measurements
 
 Run `python scripts/interop_hybrid.py --bench NEW_DIRECTORY` for raw samples and a summary. Android 16 x86_64 emulator, release build of core d972155, Go 1.26.12 and quic-go v0.67.0 on the same emulator. Each of six rounds rotates the order of six cases. Each case uses a fresh process, 20 warmups and 200 measured connections without session tickets. Both mixed modes negotiated X25519MLKEM768. The X25519-only server used the default client.

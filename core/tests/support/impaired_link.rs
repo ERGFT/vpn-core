@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! One-client loopback UDP link for testing recovery of an existing QUIC stream.
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::UdpSocket;
+
+pub struct Link {
+    pub port: u16,
+    offline: Arc<AtomicBool>,
+    drops: Arc<AtomicUsize>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Link {
+    pub async fn start(port: u16) -> Self {
+        let server = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let proxy_port = socket.local_addr().unwrap().port();
+        let offline = Arc::new(AtomicBool::new(false));
+        let drops = Arc::new(AtomicUsize::new(0));
+        let blocked = offline.clone();
+        let lost = drops.clone();
+        let task = tokio::spawn(async move {
+            let mut buf = vec![0; 65535];
+            let mut client = None;
+            let mut forwarded = 0usize;
+            loop {
+                let (n, from) = socket.recv_from(&mut buf).await.unwrap();
+                let to = if from == server {
+                    let Some(addr) = client else { continue };
+                    addr
+                } else {
+                    if client.is_none() {
+                        client = Some(from);
+                        // Force retransmission of the initial client datagram.
+                        lost.fetch_add(1, Ordering::SeqCst);
+                        continue;
+                    }
+                    if client != Some(from) {
+                        continue;
+                    }
+                    server
+                };
+                // A serial link adds queueing as well as variable propagation time.
+                let delay = [5, 15, 10][forwarded % 3];
+                if !blocked.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                }
+                if blocked.load(Ordering::SeqCst) {
+                    lost.fetch_add(1, Ordering::SeqCst);
+                    continue;
+                }
+                socket.send_to(&buf[..n], to).await.unwrap();
+                forwarded += 1;
+            }
+        });
+
+        Self {
+            port: proxy_port,
+            offline,
+            drops,
+            task,
+        }
+    }
+
+    pub async fn assert_recovery<S: AsyncRead + AsyncWrite + Unpin>(&self, tcp: &mut S) {
+        assert_eq!(self.drops.load(Ordering::SeqCst), 1);
+
+        self.offline.store(true, Ordering::SeqCst);
+        let payload: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+        tcp.write_all(&payload).await.unwrap();
+        tcp.flush().await.unwrap();
+        let mut echo = vec![0; payload.len()];
+        assert!(
+            tokio::time::timeout(Duration::from_millis(350), tcp.read(&mut echo))
+                .await
+                .is_err(),
+            "no response or EOF expected during blackout"
+        );
+        let during = self.drops.load(Ordering::SeqCst) - 1;
+        assert!(during > 0, "outage must discard actual traffic");
+        let restored = std::time::Instant::now();
+        self.offline.store(false, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(12), tcp.read_exact(&mut echo))
+            .await
+            .expect("existing stream failed to recover")
+            .unwrap();
+        assert_eq!(echo, payload);
+        println!(
+            "blackout_drops={during} recovery_ms={}",
+            restored.elapsed().as_millis()
+        );
+    }
+}
