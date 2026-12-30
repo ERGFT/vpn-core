@@ -127,7 +127,7 @@ fn validate_path(t: &Tunnel, outputs: &HashMap<&str, &OutboundConfig>) -> Result
     Ok(())
 }
 
-pub(super) fn validate(cfg: &Config) -> Result<()> {
+pub(crate) fn validate(cfg: &Config) -> Result<()> {
     let route = &cfg.route;
     if !route.uses_tunnels() {
         return Ok(());

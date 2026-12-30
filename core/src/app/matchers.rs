@@ -292,6 +292,7 @@ pub const PRIVATE_NETS: &[&str] = &[
 
 /// Откуда брать базы geosite/geoip и что уже прочитано (одна база на
 /// все правила).
+#[derive(Default)]
 pub struct GeoFiles {
     pub geosite: PathBuf,
     pub geoip: PathBuf,
