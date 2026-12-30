@@ -23,6 +23,16 @@ pub enum Scenario {
     Handover,
 }
 
+impl Scenario {
+    pub fn fresh_streams(self) -> usize {
+        match self {
+            Self::Short | Self::Long => 0,
+            Self::Expire => 1,
+            Self::Handover => 4,
+        }
+    }
+}
+
 pub struct Link {
     pub port: u16,
     offline: Arc<AtomicBool>,
@@ -57,17 +67,29 @@ impl Link {
         let task = tokio::spawn(async move {
             let mut buf = vec![0; 65535];
             let mut client = None;
+            let mut ip = Ipv4Addr::LOCALHOST;
             let mut forwarded = 0usize;
+            let mut pending = None;
             loop {
-                let (n, from) = socket.recv_from(&mut buf).await.unwrap();
+                let (n, from) = match pending.take() {
+                    Some(packet) => packet,
+                    None => socket.recv_from(&mut buf).await.unwrap(),
+                };
                 if switch.load(Ordering::SeqCst) {
-                    // Retire both sides of the first path. Keep the listener
-                    // address stable while the server sees a fresh NAT port.
+                    // Retire both sides of the previous path. Keep the client-facing listener.
                     if from == server || client == Some(from) {
                         continue;
                     }
-                    let next = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-                    assert_ne!(next.local_addr().unwrap().port(), proxy_port);
+                    // Alternate loopback addresses without touching host interfaces.
+                    switch.store(false, Ordering::SeqCst);
+                    client = Some(from);
+                    ip = if ip == Ipv4Addr::LOCALHOST {
+                        Ipv4Addr::new(127, 0, 0, 2)
+                    } else {
+                        Ipv4Addr::LOCALHOST
+                    };
+                    let next = UdpSocket::bind((ip, 0)).await.unwrap();
+                    assert_eq!(next.local_addr().unwrap().ip(), ip);
                     next.connect(server).await.unwrap();
                     next.send(&buf[..n]).await.unwrap();
                     let mut reply = vec![0; 65535];
@@ -75,15 +97,25 @@ impl Link {
                         tokio::select! {
                             packet = socket.recv_from(&mut buf) => {
                                 let (len, origin) = packet.unwrap();
-                                if origin == from {
+                                if switch.load(Ordering::SeqCst) {
+                                    // Wait for the first packet of the new path. A packet
+                                    // from the old path can still be queued here.
+                                    if origin != from && origin != server {
+                                        pending = Some((len, origin));
+                                        break;
+                                    }
+                                } else if origin == from {
                                     next.send(&buf[..len]).await.unwrap();
                                 }
                             }
                             packet = next.recv(&mut reply) => {
-                                socket.send_to(&reply[..packet.unwrap()], from).await.unwrap();
+                                if !switch.load(Ordering::SeqCst) {
+                                    socket.send_to(&reply[..packet.unwrap()], from).await.unwrap();
+                                }
                             }
                         }
                     }
+                    continue;
                 }
                 let to = if from == server {
                     let Some(addr) = client else { continue };
