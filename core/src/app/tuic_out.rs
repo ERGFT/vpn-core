@@ -104,6 +104,20 @@ impl TuicOutbound {
     }
     async fn dial(&self) -> Result<Arc<Session>> {
         let mut changes = self.changes.subscribe();
+        let heartbeat_changes = changes.clone();
+        // Cancel resolution, handshake or authentication before a stale dial
+        // can hold the TCP cache lock until the normal dial timeout.
+        tokio::select! {
+            biased;
+            _ = changes.changed() => Err(protocol("network changed")),
+            result = self.dial_on_path(heartbeat_changes) => result,
+        }
+    }
+
+    async fn dial_on_path(
+        &self,
+        mut changes: tokio::sync::watch::Receiver<()>,
+    ) -> Result<Arc<Session>> {
         let generation = self.generation.load(Ordering::Acquire);
         let config = quic::client_config(self.roots.clone(), vec![b"h3".to_vec()])?;
         let mut last = protocol("no server address");

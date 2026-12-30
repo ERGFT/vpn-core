@@ -17,6 +17,7 @@ pub struct Hysteria2Outbound {
     tag: String,
     config: Hysteria2Config,
     roots: Option<rustls::RootCertStore>,
+    changes: tokio::sync::watch::Sender<()>,
     network_generation: AtomicU64,
     connection: Mutex<Option<(u64, Arc<Hysteria2Connection>)>>,
     connecting: tokio::sync::Mutex<()>,
@@ -28,6 +29,7 @@ impl Hysteria2Outbound {
             tag: tag.into(),
             config,
             roots: None,
+            changes: tokio::sync::watch::channel(()).0,
             network_generation: AtomicU64::new(0),
             connection: Mutex::new(None),
             connecting: tokio::sync::Mutex::new(()),
@@ -50,13 +52,20 @@ impl Hysteria2Outbound {
             // the network await. A network-change callback can invalidate the
             // generation while the handshake is in progress.
             let _connecting = self.connecting.lock().await;
+            let mut changes = self.changes.subscribe();
             let generation = self.network_generation.load(Ordering::Acquire);
             if let Some(connection) = self.cached_connection(generation) {
                 return Ok(connection);
             }
 
-            let fresh =
-                Arc::new(hysteria2_transport::connect(&self.config, self.roots.clone()).await?);
+            // Release the single-dial lock promptly when the old path disappears.
+            let fresh = tokio::select! {
+                biased;
+                _ = changes.changed() => return Err(crate::Error::Protocol(
+                    "Hysteria 2: network changed during connect".into(),
+                )),
+                result = hysteria2_transport::connect(&self.config, self.roots.clone()) => Arc::new(result?),
+            };
             let mut current = self
                 .connection
                 .lock()
@@ -121,6 +130,7 @@ impl Outbound for Hysteria2Outbound {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.network_generation.fetch_add(1, Ordering::AcqRel);
+            self.changes.send_replace(());
             current.take()
         };
         if let Some((_, connection)) = connection {
