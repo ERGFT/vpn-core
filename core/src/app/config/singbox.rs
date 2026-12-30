@@ -54,6 +54,10 @@ pub fn parse(root: &Obj<'_>) -> Result<Config> {
         outbounds.push(outbound(o)?);
     }
     let mut route = RouteConfig::default();
+    #[cfg(feature = "multi-tunnel")]
+    if root.has("tunnels") {
+        route.tunnels = super::tunnel::parse(root)?;
+    }
     let mut hijack: Vec<Hijack> = Vec::new();
     let mut sniff: Vec<Option<Vec<String>>> = Vec::new();
     if let Some(r) = root.obj("route")? {
@@ -136,7 +140,7 @@ pub fn parse(root: &Obj<'_>) -> Result<Config> {
     if route.rules.iter().any(|r| r.outbound == HIJACK_DNS) {
         outbounds.push(RawOutboundConfig::new(HIJACK_DNS, OutboundKind::Dns).finish()?);
     }
-    Ok(Config {
+    let cfg = Config {
         require_hybrid_tls: root.bool("require_hybrid_tls")?.unwrap_or(false),
         inbounds,
         outbounds,
@@ -144,7 +148,10 @@ pub fn parse(root: &Obj<'_>) -> Result<Config> {
         dns,
         subscriptions,
         api,
-    })
+    };
+    #[cfg(feature = "multi-tunnel")]
+    super::tunnel::validate(&cfg)?;
+    Ok(cfg)
 }
 
 struct Hijack {
@@ -671,6 +678,11 @@ fn route_section(
     sniff: &mut Vec<Option<Vec<String>>>,
 ) -> Result<()> {
     route.final_ = r.str("final")?;
+    #[cfg(feature = "multi-tunnel")]
+    {
+        route.final_tunnel = r.str("final_tunnel")?;
+        route.resolver = r.str("resolver")?;
+    }
     r.ignore(&[
         "auto_detect_interface",
         "override_android_vpn",
@@ -726,6 +738,20 @@ fn route_section(
     for rule in r.objs("rules")? {
         let action = rule.str("action")?.unwrap_or_else(|| "route".into());
         let inbound = rule.strs("inbound")?;
+        #[cfg(feature = "multi-tunnel")]
+        if let Some(tag) = rule.str("tunnel")? {
+            if rule.has("outbound") || action != "route" {
+                return Err(rule.err(
+                    "tunnel",
+                    format!("{tag}: conflicts with outbound or action"),
+                ));
+            }
+            let mut config = conditions(&rule, inbound, String::new())?;
+            config.tunnel = Some(tag);
+            route.rules.push(config);
+            rule.finish()?;
+            continue;
+        }
         match action.as_str() {
             "sniff" => {
                 rule.ignore(&["sniffer", "timeout"]);
@@ -794,6 +820,8 @@ fn conditions(r: &Obj<'_>, inbound: Vec<String>, outbound: String) -> Result<Rul
             .collect::<Result<Vec<_>>>()?,
         invert: r.bool("invert")?.unwrap_or(false),
         outbound,
+        #[cfg(feature = "multi-tunnel")]
+        tunnel: None,
         label: None,
     };
     for p in r.strs("port_range")? {
