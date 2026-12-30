@@ -11,10 +11,10 @@ fn legacy() -> Value {
 }
 
 fn reject(c: Value, reason: &str) {
-    let error = Config::parse(&c.to_string())
-        .err()
-        .expect("invalid config accepted")
-        .to_string();
+    let Err(error) = Config::parse(&c.to_string()) else {
+        panic!("invalid config accepted");
+    };
+    let error = error.to_string();
     assert!(!error.contains("private-placeholder"));
     assert!(error.contains(reason), "expected {reason}, got {error}");
 }
