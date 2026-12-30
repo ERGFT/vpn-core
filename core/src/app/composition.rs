@@ -103,6 +103,41 @@ fn preset_rules(cfg: &Config) -> Result<Vec<config::RuleConfig>> {
     Ok(out)
 }
 
+pub(super) fn prepare_route(
+    cfg: &Config,
+) -> Result<(config::RouteConfig, Option<super::dns::DnsConfig>)> {
+    let mut route = cfg.route.clone();
+    route.rules.extend(preset_rules(cfg)?);
+    for r in &mut route.rules {
+        r.label = Some(rules::describe(r));
+    }
+    let mut dns_cfg = cfg.dns.clone();
+    ruleset::expand(&mut route, dns_cfg.as_mut())?;
+    Ok((route, dns_cfg))
+}
+
+pub(super) fn load_geo(
+    route: &config::RouteConfig,
+    cfg_dns: Option<&super::dns::DnsConfig>,
+) -> Result<rules::GeoFiles> {
+    let mut site_codes: Vec<String> = route.rules.iter().flat_map(|r| r.geosite.clone()).collect();
+    if let Some(d) = cfg_dns {
+        site_codes.extend(d.rules.iter().flat_map(|r| r.geosite.clone()));
+    }
+    rules::GeoFiles::load(
+        site_codes,
+        route.rules.iter().flat_map(|r| r.geoip.clone()).collect(),
+        route
+            .geosite_file
+            .as_deref()
+            .unwrap_or(std::path::Path::new("geosite.dat")),
+        route
+            .geoip_file
+            .as_deref()
+            .unwrap_or(std::path::Path::new("geoip.dat")),
+    )
+}
+
 /// Выходы, группы, подписки, DNS и маршрутизатор.
 #[allow(
     clippy::expect_used,
@@ -116,13 +151,7 @@ pub(super) fn build_core(
 ) -> Result<(Router, Core)> {
     check_group_cycles(&cfg.outbounds)?;
     check_outbound_detours(&cfg.outbounds)?;
-    let mut route = cfg.route.clone();
-    route.rules.extend(preset_rules(cfg)?);
-    for r in &mut route.rules {
-        r.label = Some(rules::describe(r));
-    }
-    let mut dns_cfg = cfg.dns.clone();
-    ruleset::expand(&mut route, dns_cfg.as_mut())?;
+    let (route, dns_cfg) = prepare_route(cfg)?;
     #[cfg(feature = "multi-tunnel")]
     if route.uses_tunnels() {
         // Expansion can introduce IP conditions from external rule sets.
@@ -315,23 +344,7 @@ pub(super) fn build_core(
 
     let groups: Vec<Arc<Group>> = groups.into_iter().map(|(_, g)| g).collect();
 
-    let mut site_codes: Vec<String> = route.rules.iter().flat_map(|r| r.geosite.clone()).collect();
-    if let Some(d) = cfg_dns {
-        site_codes.extend(d.rules.iter().flat_map(|r| r.geosite.clone()));
-    }
-    let geo = rules::GeoFiles::load(
-        site_codes,
-        route.rules.iter().flat_map(|r| r.geoip.clone()).collect(),
-        route
-            .geosite_file
-            .as_deref()
-            .unwrap_or(std::path::Path::new("geosite.dat")),
-        route
-            .geoip_file
-            .as_deref()
-            .unwrap_or(std::path::Path::new("geoip.dat")),
-    )?;
-
+    let geo = load_geo(&route, cfg_dns)?;
     let dns = match cfg_dns {
         Some(dc) => {
             let default_detour = route
