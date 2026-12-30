@@ -18,7 +18,7 @@
 
 **[Карта проекта](docs/PROJECT_MAP.md)** · [Открыть интерактивную карту](https://ergft.github.io/vpn-core/)
 
-В [версии 0.2.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.2.0) разделены общие модули и обновлена перезагрузка. [Последующие исправления](docs/MIGRATION_REVIEW.md) отмечены отдельно.
+[vpn-core 0.3.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.3.0) добавляет изолированные обработчики SDK и ускоряет отмену подключений при смене сети. См. [состав сборок](docs/FEATURES.md), [гибридный TLS](docs/SECURITY-MODEL.md) и [переход с 0.2.0](CHANGELOG.md).
 
 ## С чего начать
 

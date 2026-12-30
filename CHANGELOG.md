@@ -8,6 +8,24 @@
 
 ## [Не выпущено]
 
+## [0.3.0] - 2026-12-30
+
+### Протоколы и сборки
+
+- В CLI и SDK по умолчанию включены Shadowsocks, Hysteria 2 и экспериментальный VMess AEAD. Состав можно сократить через Cargo. TUIC v5, AnyTLS (TCP) и MASQUE CONNECT-UDP доступны при сборке из исходников с соответствующими флагами. Для WireGuard и OpenVPN 3 предусмотрены отдельные интерфейсы Rust.
+- Параметр `require_hybrid_tls` требует TLS 1.3 с X25519MLKEM768 на встроенных путях TLS и QUIC. По умолчанию он выключен. Перед включением проверьте поддержку сервера и [границы режима](docs/SECURITY-MODEL.md).
+
+### Обновление с 0.2.0
+
+- C ABI дополнен функцией `rc_start_isolated` для отдельных обработчиков сокетов и UID на каждый экземпляр. Существующий `rc_start` сохранён. Обновляйте библиотеку и заголовок вместе. Системные маршруты остаются общими.
+- При создании Rust-структуры `Config` вручную укажите новое поле `require_hybrid_tls`. Значение `false` сохраняет прежнюю совместимость.
+- После сигнала `rc_network_changed` незавершённые подключения Hysteria 2 и TUIC освобождают очередь без ожидания тайм-аута старой сети. Приложение сообщает о смене сети и решает, нужно ли повторять запрос.
+
+### Проверки и документация
+
+- Добавлены проверки совместимости с внешними серверами, обрывов связи, подключения после простоя и повторной смены IP на локальном стенде. Длительный режим включается отдельно. Физические переключения Wi-Fi и мобильной сети не проверялись.
+- Добавлены автоматические проверки документации, примеров конфигурации, C ABI и ссылок на рабочие сессии.
+
 ### После миграции
 - При остановке завершаются незаконченные сеансы SOCKS и клиенты API.
 - Кеш DNS различает регистр тегов серверов. Пул HTTP учитывает содержимое корневых сертификатов.
@@ -275,6 +293,8 @@
   покрыт тестом ([чек-лист](docs/stage5-crypto-review-and-interop.md)).
 
 [Не выпущено]: https://github.com/ERGFT/vpn-core/commits/main
+[0.3.0]: https://github.com/ERGFT/vpn-core/releases/tag/v0.3.0
+[0.2.0]: https://github.com/ERGFT/vpn-core/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ERGFT/vpn-core/releases/tag/v0.1.0
 
 ---
@@ -287,6 +307,24 @@ and the project follows [SemVer](https://semver.org/). The detailed
 stage-by-stage decision history is in [PLAN.md](PLAN.md) (in Russian).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-30
+
+### Protocols and builds
+
+- CLI and SDK builds include Shadowsocks, Hysteria 2 and experimental VMess AEAD by default. Cargo features allow smaller builds. TUIC v5, AnyTLS (TCP) and MASQUE CONNECT-UDP require a source build with the corresponding features. WireGuard and OpenVPN 3 have separate Rust interfaces.
+- Set `require_hybrid_tls` to require TLS 1.3 with X25519MLKEM768 on built-in TLS and QUIC paths. It defaults to off. Check peer support and [policy scope](docs/SECURITY-MODEL.en.md) before enabling it.
+
+### Upgrading from 0.2.0
+
+- The C ABI adds `rc_start_isolated` for per-instance socket and UID callbacks. Existing callers can keep using `rc_start`. Upgrade the header and library together. OS routes remain shared.
+- Rust callers constructing `Config` directly must supply the new `require_hybrid_tls` field. Set it to `false` to retain previous compatibility.
+- After `rc_network_changed`, pending Hysteria 2 and TUIC dials release their lock without waiting for the old network timeout. The host reports the change and decides whether to retry a request.
+
+### Validation and documentation
+
+- Added external peer interoperability checks, simulated outages, on-demand redial and repeated loopback IP changes. Sustained tests are opt-in. Physical Wi-Fi to cellular handovers remain untested.
+- Added automated checks for documentation, configuration examples, the C ABI and private work session links.
 
 ### After migration
 - Shutdown cancels pending SOCKS sessions and API clients.

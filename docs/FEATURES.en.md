@@ -4,7 +4,7 @@
 
 The full list of `vpn-core` engine and SDK/C ABI capabilities, plus the separate `reality-client` CLI, and how each capability was tested. Short version — [README](../README.en.md#features-and-status).
 
-Use the [project map](PROJECT_MAP.en.md) to locate an implementation. Version `0.2.0` retires connection pools on network changes and reserves new listener ports before switching rules.
+Use the [project map](PROJECT_MAP.en.md) to locate an implementation. The `0.3.0` CLI and SDK downloads use default features. Build the relevant package from source to enable `tuic`, `anytls` or `masque`. [`require_hybrid_tls`](CONFIG.en.md) is off by default.
 
 ## Selecting protocols at build time
 

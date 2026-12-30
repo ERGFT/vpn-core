@@ -17,7 +17,7 @@ lifecycle integration; see the [C ABI guide](docs/LIBRARY.en.md).
 
 **[Project map](docs/PROJECT_MAP.en.md)** · [Open interactive map](https://ergft.github.io/vpn-core/#en)
 
-[Version 0.2.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.2.0) separates shared modules and changes reload handling. See [subsequent fixes](docs/MIGRATION_REVIEW.en.md) for changes after the tag.
+[vpn-core 0.3.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.3.0) adds isolated SDK callbacks and faster cancellation of pending connections on network changes. See [build options](docs/FEATURES.en.md), [hybrid TLS](docs/SECURITY-MODEL.en.md) and [upgrading from 0.2.0](CHANGELOG.md).
 
 ## Choose your path
 
