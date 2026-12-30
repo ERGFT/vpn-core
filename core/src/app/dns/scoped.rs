@@ -76,13 +76,22 @@ impl ScopedDns {
                 strategy: dns.strategy,
                 cache_size: dns.cache_size,
             };
-            Dns::build(
+            let resolver = Dns::build(
                 &config,
                 &|name| outbound(scope, name),
                 default_detour,
                 &geo,
                 None,
-            )
+            )?;
+            // DNS_INTERNAL bypasses DirectOutbound's resolver to prevent a
+            // cycle. Until scoped bootstrap is wired into the dial path this
+            // would resolve the upstream hostname through the OS outside TUN.
+            if resolver.servers.iter().any(|s| s.needs_direct_bootstrap()) {
+                return Err(Error::Config(format!(
+                    "{tag}: scoped direct DNS requires an IP upstream"
+                )));
+            }
+            Ok::<_, Error>(resolver)
         };
         let mut tunnels = HashMap::new();
         for tunnel in &route.tunnels {

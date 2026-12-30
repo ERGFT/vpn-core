@@ -289,6 +289,11 @@ impl Upstream {
         }
     }
 
+    #[cfg(feature = "multi-tunnel")]
+    pub(super) fn needs_direct_bootstrap(&self) -> bool {
+        self.host_name().is_some() && self.detour().clash_type() == "Direct"
+    }
+
     pub fn is_fake(&self) -> bool {
         self.kind == Kind::FakeIp
     }

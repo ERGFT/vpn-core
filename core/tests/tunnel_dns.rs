@@ -190,6 +190,26 @@ async fn network_change_rejects_an_in_flight_answer() {
 }
 
 #[tokio::test]
+async fn direct_dns_hostname_cannot_escape_to_the_system_resolver() {
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut cfg = config(&socket);
+    cfg.dns.as_mut().unwrap().bootstrap = None;
+    for scheme in ["https", "tls", "quic"] {
+        cfg.dns.as_mut().unwrap().servers[0].address = format!("{scheme}://dns.example");
+        let Err(error) = ScopedDns::build(&cfg, |_, tag| Some(Arc::new(DirectOutbound::new(tag))))
+        else {
+            panic!("direct DNS hostname accepted without scoped bootstrap");
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("shared: scoped direct DNS requires an IP upstream"),
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn unavailable_scope_or_failed_server_never_uses_another_cache() {
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let mut cfg = config(&socket);
