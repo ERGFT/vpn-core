@@ -19,6 +19,8 @@ mod singbox;
 mod tunnel;
 mod xray;
 #[cfg(feature = "multi-tunnel")]
+pub(crate) use tunnel::validate as validate_tunnels;
+#[cfg(feature = "multi-tunnel")]
 pub use tunnel::{Resolve, Tunnel};
 
 pub use files::{load_ca, read_secret_file, warn_if_readable_by_others};

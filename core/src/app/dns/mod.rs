@@ -25,6 +25,10 @@
 pub mod cache;
 pub mod fakeip;
 mod policy;
+#[cfg(feature = "multi-tunnel")]
+mod scoped;
+#[cfg(feature = "multi-tunnel")]
+pub use scoped::{ResolveScope, ScopedDns, TunnelContext};
 pub mod upstream;
 pub use policy::{DnsConfig, DnsRuleConfig, DnsServerConfig, FakeIpConfig, Strategy};
 
