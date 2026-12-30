@@ -187,20 +187,22 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
             stream.read_exact(&mut echo).await.unwrap();
             assert_eq!(&echo, b"hello");
             if let (Some(link), Some(scenario)) = (&link, impaired) {
-                if scenario == Scenario::Handover {
-                    link.change_network(&mut stream, || outbound.network_changed())
-                        .await;
-                } else {
+                if scenario != Scenario::Handover {
                     link.assert_recovery(&mut stream, scenario).await;
                 }
-                if matches!(scenario, Scenario::Handover | Scenario::Expire) {
+                for round in 0..scenario.fresh_streams() {
+                    if scenario == Scenario::Handover {
+                        link.change_network(&mut stream, || outbound.network_changed())
+                            .await;
+                    }
                     let start = std::time::Instant::now();
                     tokio::time::timeout(Duration::from_secs(12), async {
-                        let mut fresh = outbound.connect(&meta).await.unwrap();
-                        fresh.write_all(b"fresh").await.unwrap();
-                        fresh.flush().await.unwrap();
-                        fresh.read_exact(&mut echo).await.unwrap();
-                        assert_eq!(&echo, b"fresh");
+                        stream = outbound.connect(&meta).await.unwrap();
+                        stream.write_all(&round.to_be_bytes()).await.unwrap();
+                        stream.flush().await.unwrap();
+                        let mut reply = [0; std::mem::size_of::<usize>()];
+                        stream.read_exact(&mut reply).await.unwrap();
+                        assert_eq!(reply, round.to_be_bytes());
                     })
                     .await
                     .expect("fresh path must work");

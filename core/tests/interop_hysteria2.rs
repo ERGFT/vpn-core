@@ -396,21 +396,22 @@ async fn exercise_link(scenario: Scenario) {
     })
     .await
     .expect("initial loss must be recoverable");
-    if scenario == Scenario::Handover {
-        link.change_network(&mut tcp, || assert!(app.network_changed() > 0))
-            .await;
-    } else {
+    if scenario != Scenario::Handover {
         link.assert_recovery(&mut tcp, scenario).await;
     }
-    if matches!(scenario, Scenario::Handover | Scenario::Expire) {
+    for round in 0..scenario.fresh_streams() {
+        if scenario == Scenario::Handover {
+            link.change_network(&mut tcp, || assert!(app.network_changed() > 0))
+                .await;
+        }
         let start = std::time::Instant::now();
         tokio::time::timeout(TIMEOUT, async {
-            let mut fresh = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
-            assert_eq!(socks_request(&mut fresh, 1, target).await.0, 0);
-            fresh.write_all(b"fresh").await.unwrap();
-            let mut reply = [0; 5];
-            fresh.read_exact(&mut reply).await.unwrap();
-            assert_eq!(&reply, b"fresh");
+            tcp = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
+            assert_eq!(socks_request(&mut tcp, 1, target).await.0, 0);
+            tcp.write_all(&round.to_be_bytes()).await.unwrap();
+            let mut reply = [0; std::mem::size_of::<usize>()];
+            tcp.read_exact(&mut reply).await.unwrap();
+            assert_eq!(reply, round.to_be_bytes());
         })
         .await
         .expect("fresh path must work");
