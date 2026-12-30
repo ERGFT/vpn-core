@@ -75,6 +75,15 @@ async fn strict_hybrid_tuic_expires_during_minute_outage() {
     echo("tuic", Some(Scenario::Expire)).await;
 }
 
+#[cfg(feature = "tuic")]
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn strict_hybrid_tuic_reconnects_on_network_change() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    echo("tuic", Some(Scenario::Handover)).await;
+}
+
 async fn echo(kind: &str, impaired: Option<Scenario>) {
     let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = if kind == "tuic" {
@@ -156,9 +165,12 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
         rule: None,
     };
     tokio::spawn(async move {
-        let (mut socket, _) = tcp.accept().await.unwrap();
-        let (mut r, mut w) = socket.split();
-        tokio::io::copy(&mut r, &mut w).await.unwrap();
+        while let Ok((mut socket, _)) = tcp.accept().await {
+            tokio::spawn(async move {
+                let (mut r, mut w) = socket.split();
+                let _ = tokio::io::copy(&mut r, &mut w).await;
+            });
+        }
     });
     tokio::spawn(async move {
         let mut buf = [0; 1536];
@@ -175,7 +187,21 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
             stream.read_exact(&mut echo).await.unwrap();
             assert_eq!(&echo, b"hello");
             if let Some(link) = &link {
-                link.assert_recovery(&mut stream, impaired.unwrap()).await;
+                if impaired == Some(Scenario::Handover) {
+                    link.change_network(&mut stream, || outbound.network_changed())
+                        .await;
+                    tokio::time::timeout(Duration::from_secs(12), async {
+                        let mut fresh = outbound.connect(&meta).await.unwrap();
+                        fresh.write_all(b"fresh").await.unwrap();
+                        fresh.flush().await.unwrap();
+                        fresh.read_exact(&mut echo).await.unwrap();
+                        assert_eq!(&echo, b"fresh");
+                    })
+                    .await
+                    .expect("fresh path must work");
+                } else {
+                    link.assert_recovery(&mut stream, impaired.unwrap()).await;
+                }
                 return;
             }
             if kind == "anytls" {
