@@ -167,7 +167,7 @@ pub fn describe(c: &RuleConfig) -> String {
     out.join(" ")
 }
 
-pub struct Rule {
+pub struct Rule<T = Arc<dyn Outbound>> {
     pub index: usize,
     /// Описание для API (см. [`describe`]).
     pub label: Arc<str>,
@@ -179,12 +179,12 @@ pub struct Rule {
     inbounds: Vec<String>,
     user_ids: HashSet<u32>,
     invert: bool,
-    pub outbound: Arc<dyn Outbound>,
+    pub outbound: T,
 }
 
 /// Адрес назначения как IP, если это IP (в том числе IP, записанный
 /// строкой в поле домена).
-fn target_ip(a: &Address) -> Option<IpAddr> {
+pub(super) fn target_ip(a: &Address) -> Option<IpAddr> {
     match a {
         Address::Ipv4(v4) => Some(IpAddr::V4(*v4)),
         Address::Ipv6(v6) => Some(IpAddr::V6(*v6)),
@@ -192,7 +192,7 @@ fn target_ip(a: &Address) -> Option<IpAddr> {
     }
 }
 
-impl Rule {
+impl<T> Rule<T> {
     /// Есть ли в правиле условия по IP.
     pub fn has_ip(&self) -> bool {
         !self.ips.is_empty()
@@ -252,6 +252,16 @@ pub fn compile(
     outbound: Arc<dyn Outbound>,
     geo: &GeoFiles,
 ) -> Result<Rule> {
+    compile_with(index, c, outbound, geo)
+}
+
+// Compile identical traffic predicates for live outbounds and typed actions.
+pub(super) fn compile_with<T>(
+    index: usize,
+    c: &RuleConfig,
+    outbound: T,
+    geo: &GeoFiles,
+) -> Result<Rule<T>> {
     let n = index + 1;
     let domains = DomainSet::build(
         &DomainLists {

@@ -8,6 +8,11 @@
 //! разрешается DNS-модулем и правила проверяются ещё раз — по адресу
 //! (например, `"geoip": ["ru"]` для сайта, которого нет в geosite).
 
+#[cfg(feature = "multi-tunnel")]
+mod decision;
+#[cfg(feature = "multi-tunnel")]
+pub use decision::{Action, BlockReason, Decision, DecisionRouter, Pass};
+
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -91,6 +96,49 @@ impl RouterHandle {
     }
 }
 
+fn prepare_target(meta: &mut Metadata, fakeip: Option<&super::dns::fakeip::FakeIp>) -> Result<()> {
+    if let Some(dns) = fakeip {
+        let ip = match &meta.target {
+            Address::Ipv4(v4) => Some(std::net::IpAddr::V4(*v4)),
+            Address::Ipv6(v6) => Some(std::net::IpAddr::V6(*v6)),
+            Address::Domain(_) => None,
+        };
+        if let Some(ip) = ip {
+            match dns.reverse(ip) {
+                Reverse::NotFake => {}
+                Reverse::Name(n) => meta.target = Address::Domain(n),
+                Reverse::Unknown => {
+                    return Err(Error::Protocol(format!(
+                        "адрес {ip} из диапазона fake-IP, но имя для него неизвестно (устарел после перезапуска?)"
+                    )))
+                }
+            }
+        }
+    }
+    // Длина имени в заголовках VLESS, Mux.Cool, XUDP и Trojan — один
+    // байт: длиннее 255 закодировалось бы с обрезанной длиной (битый
+    // заголовок) или обрезанным именем. Такое имя бывает из fake-IP:
+    // текст имени DNS-запроса с экранированными байтами (`\.`)
+    // длиннее его 255 байт на проводе.
+    if let Address::Domain(d) = &meta.target {
+        if d.len() > MAX_DOMAIN_LEN {
+            return Err(Error::Protocol(format!(
+                "имя длиннее {MAX_DOMAIN_LEN} байт ({}) — его нельзя передать серверу",
+                d.len()
+            )));
+        }
+        // `2130706433`, `0x7f.1`: системный резолвер прочтёт их как IPv4,
+        // а правила по IP их не видят — откуда бы имя ни пришло (вход,
+        // sniffing, fake-IP).
+        if crate::hostname::is_disguised_ip(d) {
+            return Err(Error::Protocol(
+                "числовое имя, не являющееся IPv4-адресом".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl Router {
     /// `inbound_tags` — чтобы правило с опечаткой в имени входа было
     /// ошибкой, а не правилом, которое никогда не срабатывает.
@@ -100,6 +148,10 @@ impl Router {
         inbound_tags: &[String],
         geo: &GeoFiles,
     ) -> Result<Self> {
+        #[cfg(feature = "multi-tunnel")]
+        if route.uses_tunnels() {
+            return Err(Error::Config("tunnel routes require DecisionRouter".into()));
+        }
         let first = outbounds
             .first()
             .cloned()
@@ -224,45 +276,7 @@ impl Router {
     /// `meta.target` с fake-IP заменяется именем. Ошибка — адрес из
     /// диапазона fake-IP, для которого имя неизвестно.
     pub async fn route(&self, meta: &mut Metadata) -> Result<Arc<dyn Outbound>> {
-        if let Some(dns) = &self.dns {
-            let ip = match &meta.target {
-                Address::Ipv4(v4) => Some(std::net::IpAddr::V4(*v4)),
-                Address::Ipv6(v6) => Some(std::net::IpAddr::V6(*v6)),
-                Address::Domain(_) => None,
-            };
-            if let Some(ip) = ip {
-                match dns.reverse(ip) {
-                    Reverse::NotFake => {}
-                    Reverse::Name(n) => meta.target = Address::Domain(n),
-                    Reverse::Unknown => {
-                        return Err(Error::Protocol(format!(
-                            "адрес {ip} из диапазона fake-IP, но имя для него неизвестно (устарел после перезапуска?)"
-                        )))
-                    }
-                }
-            }
-        }
-        // Длина имени в заголовках VLESS, Mux.Cool, XUDP и Trojan — один
-        // байт: длиннее 255 закодировалось бы с обрезанной длиной (битый
-        // заголовок) или обрезанным именем. Такое имя бывает из fake-IP:
-        // текст имени DNS-запроса с экранированными байтами (`\.`)
-        // длиннее его 255 байт на проводе.
-        if let Address::Domain(d) = &meta.target {
-            if d.len() > MAX_DOMAIN_LEN {
-                return Err(Error::Protocol(format!(
-                    "имя длиннее {MAX_DOMAIN_LEN} байт ({}) — его нельзя передать серверу",
-                    d.len()
-                )));
-            }
-            // `2130706433`, `0x7f.1`: системный резолвер прочтёт их как IPv4,
-            // а правила по IP их не видят — откуда бы имя ни пришло (вход,
-            // sniffing, fake-IP).
-            if crate::hostname::is_disguised_ip(d) {
-                return Err(Error::Protocol(
-                    "числовое имя, не являющееся IPv4-адресом".into(),
-                ));
-            }
-        }
+        prepare_target(meta, self.dns.as_ref().and_then(|d| d.fakeip()))?;
         let mode = self.tracker.mode();
         if mode != Mode::Rule {
             // Перехват DNS — в любом режиме: иначе DNS-запросы программ
