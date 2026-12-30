@@ -348,10 +348,27 @@ async fn official_echo(strict: bool) {
 
 #[path = "support/impaired_link.rs"]
 mod impaired_link;
+use impaired_link::Scenario;
 
 #[tokio::test]
 #[ignore = "requires the pinned official Hysteria 2 server"]
 async fn strict_hybrid_recovers_after_packet_loss_and_outage() {
+    exercise_link(Scenario::Short).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the pinned official Hysteria 2 server"]
+async fn strict_hybrid_recovers_after_five_second_outage() {
+    exercise_link(Scenario::Long).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the pinned official Hysteria 2 server"]
+async fn strict_hybrid_expires_during_minute_outage() {
+    exercise_link(Scenario::Expire).await;
+}
+
+async fn exercise_link(scenario: Scenario) {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
     let port: u16 = required("HYSTERIA2_PORTS")
@@ -373,7 +390,10 @@ async fn strict_hybrid_recovers_after_packet_loss_and_outage() {
     })
     .await
     .expect("initial loss must be recoverable");
-    link.assert_recovery(&mut tcp).await;
+    link.assert_recovery(&mut tcp, scenario).await;
+    if scenario == Scenario::Expire {
+        return;
+    }
     let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let mut control = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
     let (reply, relay) = socks_request(&mut control, 3, udp.local_addr().unwrap()).await;

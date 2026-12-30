@@ -7,6 +7,13 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UdpSocket;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scenario {
+    Short,
+    Long,
+    Expire,
+}
+
 pub struct Link {
     pub port: u16,
     offline: Arc<AtomicBool>,
@@ -72,7 +79,11 @@ impl Link {
         }
     }
 
-    pub async fn assert_recovery<S: AsyncRead + AsyncWrite + Unpin>(&self, tcp: &mut S) {
+    pub async fn assert_recovery<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        tcp: &mut S,
+        scenario: Scenario,
+    ) {
         assert_eq!(self.drops.load(Ordering::SeqCst), 1);
 
         self.offline.store(true, Ordering::SeqCst);
@@ -80,8 +91,28 @@ impl Link {
         tcp.write_all(&payload).await.unwrap();
         tcp.flush().await.unwrap();
         let mut echo = vec![0; payload.len()];
+        let started = tokio::time::Instant::now();
+        if scenario == Scenario::Expire {
+            let result = tokio::time::timeout(Duration::from_secs(60), tcp.read(&mut echo)).await;
+            assert!(
+                matches!(result, Ok(Ok(0) | Err(_))),
+                "stale stream must close"
+            );
+            let elapsed = started.elapsed();
+            println!("stream_closed_ms={}", elapsed.as_millis());
+            assert!(elapsed >= Duration::from_secs(5));
+            assert!(self.drops.load(Ordering::SeqCst) > 1);
+            tokio::time::sleep_until(started + Duration::from_secs(60)).await;
+            self.offline.store(false, Ordering::SeqCst);
+            return;
+        }
+        let outage = if scenario == Scenario::Long {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_millis(350)
+        };
         assert!(
-            tokio::time::timeout(Duration::from_millis(350), tcp.read(&mut echo))
+            tokio::time::timeout(outage, tcp.read(&mut echo))
                 .await
                 .is_err(),
             "no response or EOF expected during blackout"
