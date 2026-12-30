@@ -2,10 +2,18 @@
 //! One-client loopback UDP link for testing recovery of an existing QUIC stream.
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::UdpSocket;
+
+#[derive(Default)]
+struct Recovery {
+    restored: OnceLock<Instant>,
+    client: OnceLock<Instant>,
+    server: OnceLock<Instant>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Scenario {
@@ -21,6 +29,7 @@ pub struct Link {
     drops: Arc<AtomicUsize>,
     handover: Arc<AtomicBool>,
     expired: Arc<AtomicBool>,
+    recovery: Arc<Recovery>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -43,6 +52,8 @@ impl Link {
         let expired = Arc::new(AtomicBool::new(false));
         let replace_client = expired.clone();
         let switch = handover.clone();
+        let recovery = Arc::new(Recovery::default());
+        let timing = recovery.clone();
         let task = tokio::spawn(async move {
             let mut buf = vec![0; 65535];
             let mut client = None;
@@ -93,6 +104,15 @@ impl Link {
                     }
                     server
                 };
+                // Record arrival before adding relay delay. No packet contents are stored.
+                if timing.restored.get().is_some() {
+                    let first = if from == server {
+                        &timing.server
+                    } else {
+                        &timing.client
+                    };
+                    first.get_or_init(Instant::now);
+                }
                 // A serial link adds queueing as well as variable propagation time.
                 let delay = [5, 15, 10][forwarded % 3];
                 if !blocked.load(Ordering::SeqCst) {
@@ -113,6 +133,7 @@ impl Link {
             drops,
             handover,
             expired,
+            recovery,
             task,
         }
     }
@@ -173,16 +194,22 @@ impl Link {
         );
         let during = self.drops.load(Ordering::SeqCst) - 1;
         assert!(during > 0, "outage must discard actual traffic");
-        let restored = std::time::Instant::now();
+        let restored = *self.recovery.restored.get_or_init(Instant::now);
         self.offline.store(false, Ordering::SeqCst);
         tokio::time::timeout(Duration::from_secs(12), tcp.read_exact(&mut echo))
             .await
             .expect("existing stream failed to recover")
             .unwrap();
+        let total = restored.elapsed();
         assert_eq!(echo, payload);
+        let arrival =
+            |stamp: &OnceLock<Instant>| stamp.get().map(|t| t.duration_since(restored).as_millis());
         println!(
-            "blackout_drops={during} recovery_ms={}",
-            restored.elapsed().as_millis()
+            "outage_ms={} first_client_ms={:?} first_server_ms={:?}",
+            outage.as_millis(),
+            arrival(&self.recovery.client),
+            arrival(&self.recovery.server)
         );
+        println!("blackout_drops={during} recovery_ms={}", total.as_millis());
     }
 }
