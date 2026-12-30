@@ -10,7 +10,7 @@ binaries are not interchangeable across operating systems or architectures. Each
 `include/reality.h`, libraries in `lib/`, a C example, and local copies of
 this guide and the API documentation.
 
-SDK builds for `v0.2.0` include a manifest, CMake files and, where supported, pkg-config metadata. The `v0.1.0` archives lack those files. Use the header and library from the same archive.
+SDK builds since `v0.2.0` include a manifest, CMake files and, where supported, pkg-config metadata. The `v0.1.0` archives lack those files. Use the header and library from the same archive.
 
 The versioned release workflow builds SDKs for Linux x86_64, Windows x86_64,
 macOS arm64, Android arm64-v8a, and iOS arm64. Each ZIP has a separate
@@ -523,7 +523,7 @@ is reported during core startup.
 ## Reviewed C ABI declarations
 
 <!-- generated:abi -->
-Cargo workspace · `0.2.0`
+Cargo workspace · `0.3.0`
 
 ```c
 typedef int (*rc_protect)(int64_t fd, void *user);
