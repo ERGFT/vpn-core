@@ -368,6 +368,12 @@ async fn strict_hybrid_expires_during_minute_outage() {
     exercise_link(Scenario::Expire).await;
 }
 
+#[tokio::test]
+#[ignore = "requires the pinned official Hysteria 2 server"]
+async fn strict_hybrid_reconnects_on_network_change() {
+    exercise_link(Scenario::Handover).await;
+}
+
 async fn exercise_link(scenario: Scenario) {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
@@ -390,7 +396,22 @@ async fn exercise_link(scenario: Scenario) {
     })
     .await
     .expect("initial loss must be recoverable");
-    link.assert_recovery(&mut tcp, scenario).await;
+    if scenario == Scenario::Handover {
+        link.change_network(&mut tcp, || assert!(app.network_changed() > 0))
+            .await;
+        tokio::time::timeout(TIMEOUT, async {
+            let mut fresh = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
+            assert_eq!(socks_request(&mut fresh, 1, target).await.0, 0);
+            fresh.write_all(b"fresh").await.unwrap();
+            let mut reply = [0; 5];
+            fresh.read_exact(&mut reply).await.unwrap();
+            assert_eq!(&reply, b"fresh");
+        })
+        .await
+        .expect("fresh path must work");
+    } else {
+        link.assert_recovery(&mut tcp, scenario).await;
+    }
     if scenario == Scenario::Expire {
         return;
     }

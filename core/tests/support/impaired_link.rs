@@ -12,12 +12,14 @@ pub enum Scenario {
     Short,
     Long,
     Expire,
+    Handover,
 }
 
 pub struct Link {
     pub port: u16,
     offline: Arc<AtomicBool>,
     drops: Arc<AtomicUsize>,
+    handover: Arc<AtomicBool>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -36,12 +38,39 @@ impl Link {
         let drops = Arc::new(AtomicUsize::new(0));
         let blocked = offline.clone();
         let lost = drops.clone();
+        let handover = Arc::new(AtomicBool::new(false));
+        let switch = handover.clone();
         let task = tokio::spawn(async move {
             let mut buf = vec![0; 65535];
             let mut client = None;
             let mut forwarded = 0usize;
             loop {
                 let (n, from) = socket.recv_from(&mut buf).await.unwrap();
+                if switch.load(Ordering::SeqCst) {
+                    // Retire both sides of the first path. Keep the listener
+                    // address stable while the server sees a fresh NAT port.
+                    if from == server || client == Some(from) {
+                        continue;
+                    }
+                    let next = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+                    assert_ne!(next.local_addr().unwrap().port(), proxy_port);
+                    next.connect(server).await.unwrap();
+                    next.send(&buf[..n]).await.unwrap();
+                    let mut reply = vec![0; 65535];
+                    loop {
+                        tokio::select! {
+                            packet = socket.recv_from(&mut buf) => {
+                                let (len, origin) = packet.unwrap();
+                                if origin == from {
+                                    next.send(&buf[..len]).await.unwrap();
+                                }
+                            }
+                            packet = next.recv(&mut reply) => {
+                                socket.send_to(&reply[..packet.unwrap()], from).await.unwrap();
+                            }
+                        }
+                    }
+                }
                 let to = if from == server {
                     let Some(addr) = client else { continue };
                     addr
@@ -75,8 +104,24 @@ impl Link {
             port: proxy_port,
             offline,
             drops,
+            handover,
             task,
         }
+    }
+
+    pub async fn change_network<S: AsyncRead + Unpin>(
+        &self,
+        stream: &mut S,
+        notify: impl FnOnce(),
+    ) {
+        self.handover.store(true, Ordering::SeqCst);
+        notify();
+        let mut buf = [0];
+        let result = tokio::time::timeout(Duration::from_secs(3), stream.read(&mut buf)).await;
+        assert!(
+            matches!(result, Ok(Ok(0) | Err(_))),
+            "old stream survived handover"
+        );
     }
 
     pub async fn assert_recovery<S: AsyncRead + AsyncWrite + Unpin>(
