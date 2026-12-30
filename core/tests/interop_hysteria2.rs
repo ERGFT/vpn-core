@@ -416,6 +416,9 @@ async fn exercise_link(scenario: Scenario) {
         .await
         .expect("fresh path must work");
         println!("fresh_echo_ms={}", start.elapsed().as_millis());
+        if scenario == Scenario::Handover {
+            impaired_link::exercise_stream(&mut tcp, round).await;
+        }
     }
     let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let mut control = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
