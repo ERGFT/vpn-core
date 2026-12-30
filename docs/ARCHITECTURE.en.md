@@ -56,6 +56,7 @@ Build each package separately. A dash means that the package does not expose a m
 | `anytls` | opt-in | opt-in | opt-in |
 | `hysteria2` | default | default | default |
 | `masque` | opt-in | opt-in | opt-in |
+| `multi-tunnel` | opt-in | — | — |
 | `openvpn` | opt-in | — | — |
 | `shadowsocks` | default | default | default |
 | `tuic` | opt-in | opt-in | opt-in |

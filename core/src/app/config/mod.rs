@@ -15,7 +15,11 @@ mod outbound;
 mod parse;
 mod paths;
 mod singbox;
+#[cfg(feature = "multi-tunnel")]
+mod tunnel;
 mod xray;
+#[cfg(feature = "multi-tunnel")]
+pub use tunnel::{Resolve, Tunnel};
 
 pub use files::{load_ca, read_secret_file, warn_if_readable_by_others};
 pub use outbound::OutboundConfig;
@@ -271,6 +275,13 @@ impl OutboundKind {
 
 #[derive(Debug, Clone, Default)]
 pub struct RouteConfig {
+    /// Logical tunnels declared at the root of a sing-box document.
+    #[cfg(feature = "multi-tunnel")]
+    pub tunnels: Vec<Tunnel>,
+    #[cfg(feature = "multi-tunnel")]
+    pub final_tunnel: Option<String>,
+    #[cfg(feature = "multi-tunnel")]
+    pub resolver: Option<String>,
     /// Правила по порядку; срабатывает первое подошедшее.
     pub rules: Vec<RuleConfig>,
     /// Выход по умолчанию; не задан — первый из `outbounds`.

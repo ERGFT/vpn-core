@@ -99,6 +99,10 @@ pub struct RuleConfig {
     pub invert: bool,
     /// Куда: tag выхода.
     pub outbound: String,
+    /// Alternative to outbound in the experimental sing-box configuration.
+    #[cfg(feature = "multi-tunnel")]
+    #[serde(skip)]
+    pub tunnel: Option<String>,
     /// Описание правила для API (`GET /rules`, поле `rule` у соединений);
     /// задаётся до раскрытия наборов правил, чтобы в нём были их tag, а не
     /// тысячи доменов.

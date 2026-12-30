@@ -123,6 +123,14 @@ pub(super) fn build_core(
     }
     let mut dns_cfg = cfg.dns.clone();
     ruleset::expand(&mut route, dns_cfg.as_mut())?;
+    #[cfg(feature = "multi-tunnel")]
+    if route.uses_tunnels() {
+        // Expansion can introduce IP conditions from external rule sets.
+        route.check_inverted_ip()?;
+        return Err(Error::Config(
+            "multi-tunnel: validation only, runtime isolation is unavailable".into(),
+        ));
+    }
     let cfg_dns = dns_cfg.as_ref();
 
     // Выходы `direct` и `dns` получают DNS-модуль позже: он сам ходит

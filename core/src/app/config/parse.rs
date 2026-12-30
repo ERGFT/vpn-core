@@ -19,7 +19,19 @@ impl Config {
         let v: serde_json::Value =
             serde_json::from_str(&json).map_err(|e| Error::Config(format!("JSON: {e}")))?;
         let root = obj::Obj::new("", &v)?;
-        let cfg = match detect(&v) {
+        let format = detect(&v);
+        if v.get("tunnels").is_some() {
+            if format != Format::SingBox {
+                return Err(root.err("tunnels", "Xray does not support tunnels"));
+            }
+            if !cfg!(feature = "multi-tunnel") {
+                return Err(root.err("tunnels", "requires the multi-tunnel feature"));
+            }
+            if !root.has("tunnels") {
+                return Err(root.err("tunnels", "expected a non-empty array"));
+            }
+        }
+        let cfg = match format {
             Format::SingBox => singbox::parse(&root)?,
             Format::Xray => xray::parse(&root)?,
         };
