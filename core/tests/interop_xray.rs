@@ -632,6 +632,14 @@ async fn reality_with_classic_x25519_decoy_against_xray() {
     reality_tcp_echo(true).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires XRAY_BIN"]
+async fn strict_hybrid_reality_tcp_against_xray() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    reality_tcp_echo(false).await;
+}
+
 async fn reality_tcp_echo(classic_decoy: bool) {
     ensure_crypto_provider();
     let decoy = start_decoy_with(classic_decoy).await;
@@ -2294,6 +2302,18 @@ async fn trojan_against_xray() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "нужен Xray-core: scripts/interop_xray.sh"]
 async fn xhttp_h3_against_xray() {
+    xhttp_h3_echo().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires XRAY_BIN"]
+async fn strict_hybrid_xhttp_h3_against_xray() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    xhttp_h3_echo().await;
+}
+
+async fn xhttp_h3_echo() {
     ensure_crypto_provider();
     init_log();
     let echo = start_echo().await;

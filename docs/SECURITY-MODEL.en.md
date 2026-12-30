@@ -85,6 +85,12 @@ In the strict runtime, the core TLS and QUIC builders require TLS 1.3 with X2551
 
 Run `python scripts/interop_hybrid.py` with Go 1.26+, Python 3 and the project Rust toolchain for an independent loopback check. The temporary Go TLS and quic-go peer reports its selected TLS version and group after an application byte. The probe checks both modes with hybrid-only, X25519-only and mixed TLS 1.3 peers, plus a TLS 1.2 TCP peer. QUIC uses a private test ALPN, without HTTP/3. Only a temporary localhost certificate is trusted. The test is opt-in and does not modify production dependencies.
 
+#### Protocol interoperability
+
+The Linux interop suite exercises strict hybrid mode against Xray-core (REALITY TCP and all three XHTTP HTTP/3 modes), sing-box (TUIC v5 TCP/UDP and AnyTLS TCP) and the official Hysteria 2 server (TCP, IPv4/IPv6 UDP and a 4096-byte request). These tests use local echo targets. Run the existing interop scripts with their pinned peers or use the full Linux CI job. The Rust cases are ignored in ordinary workspace tests.
+
+The strict sing-box fixture sets `GODEBUG=tlsmlkem=1` on its child server only. On Windows the pinned 1.12.8 build rejected strict TUIC with TLS alert 40 before this opt-in. The default tests keep the server defaults. On Windows with a single-port Hysteria 2 v2.13.0 server, IPv4 UDP worked but the following IPv6 reply on the same association timed out in both modes. Keep this platform case open independently of Linux results.
+
 #### Loopback measurements
 
 Run `python scripts/interop_hybrid.py --bench NEW_DIRECTORY` for raw samples and a summary. Android 16 x86_64 emulator, release build of core d972155, Go 1.26.12 and quic-go v0.67.0 on the same emulator. Each of six rounds rotates the order of six cases. Each case uses a fresh process, 20 warmups and 200 measured connections without session tickets. Both mixed modes negotiated X25519MLKEM768. The X25519-only server used the default client.
