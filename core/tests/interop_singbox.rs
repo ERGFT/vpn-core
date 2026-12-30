@@ -178,7 +178,11 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
         udp.send_to(&buf[..n], a).await.unwrap();
     });
     tokio::time::timeout(
-        Duration::from_secs(if impaired.is_some() { 90 } else { 12 }),
+        Duration::from_secs(match impaired {
+            None => 12,
+            Some(Scenario::Handover) => 47 + 25 * Scenario::Handover.fresh_streams() as u64,
+            Some(_) => 90,
+        }),
         async {
             let mut stream = outbound.connect(&meta).await.unwrap();
             stream.write_all(b"hello").await.unwrap();
@@ -207,6 +211,9 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
                     .await
                     .expect("fresh path must work");
                     println!("fresh_echo_ms={}", start.elapsed().as_millis());
+                    if scenario == Scenario::Handover {
+                        impaired_link::exercise_stream(&mut stream, round).await;
+                    }
                 }
                 return;
             }

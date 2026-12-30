@@ -28,8 +28,55 @@ impl Scenario {
         match self {
             Self::Short | Self::Long => 0,
             Self::Expire => 1,
-            Self::Handover => 4,
+            Self::Handover => soak_rounds().unwrap_or(4),
         }
+    }
+}
+
+// Opt-in sustained exercise. CI keeps the short sequence by default.
+fn soak_rounds() -> Option<usize> {
+    std::env::var("VPN_CORE_SOAK_ROUNDS").ok().map(|value| {
+        let n = value.parse::<usize>().expect("invalid soak round count");
+        assert!((4..=1800).contains(&n));
+        n
+    })
+}
+
+pub async fn exercise_stream<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, round: usize) {
+    if soak_rounds().is_none() {
+        return;
+    }
+    let mut payload = vec![0u8; 16384];
+    let mut echo = vec![0; payload.len()];
+    let start = Instant::now();
+    let mut blocks = 0u64;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while start.elapsed() < Duration::from_secs(1) {
+            payload[..8].copy_from_slice(&(round as u64).to_be_bytes());
+            payload[8..16].copy_from_slice(&blocks.to_be_bytes());
+            stream.write_all(&payload).await.unwrap();
+            stream.flush().await.unwrap();
+            stream.read_exact(&mut echo).await.unwrap();
+            assert!(
+                echo == payload,
+                "wrong echo at round {round} block {blocks}"
+            );
+            blocks += 1;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("stalled soak stream");
+    assert!(blocks > 0);
+    let metrics = tokio::runtime::Handle::current().metrics();
+    println!(
+        "soak_round={round} blocks={blocks} tasks={}",
+        metrics.num_alive_tasks()
+    );
+    if Some(round + 1) == soak_rounds() {
+        // Leave the final stream alive while retired QUIC endpoints drain.
+        tokio::time::sleep(Duration::from_secs(35)).await;
+        println!("idle_tasks={}", metrics.num_alive_tasks());
     }
 }
 

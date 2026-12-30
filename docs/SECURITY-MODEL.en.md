@@ -97,6 +97,12 @@ The ignored `recovers_after_packet_loss` cases in `interop_hysteria2` and `inter
 
 In ten alternating Windows x86_64 release runs per protocol, all streams recovered. Median time from restoration to the complete echo was 382.5 ms for Hysteria 2 (265–872 ms) and 319.5 ms for TUIC v5 (294–947 ms). These times exclude the outage. Queueing and local scheduling affect them. This does not model changing IP addresses, long outages or delivery guarantees for UDP.
 
+A separate test keeps the stream alive through five seconds of packet loss. During a minute offline the old stream expires. A new request checks on-demand redial without a restart. The relay records first packet arrival in each direction separately from the full echo.
+
+The embedding application must call `network_changed()` when the network changes. The core cancels pending dials on the old path. The application decides whether to retry a request. In `reconnects_on_network_change` the relay alternates the server-visible address between `127.0.0.1` and `127.0.0.2` four times. OS detection of physical interface changes is outside this test.
+
+For a sustained run set `VPN_CORE_SOAK_ROUNDS=300` in the Linux interop environment (range 4–1800). Each round checks 16 KiB echoes for about one second. The test holds the final stream open for another 35 seconds. Use `--nocapture` to see live Tokio task counts, including the test harness. Monitor process memory and socket counts separately.
+
 #### Loopback measurements
 
 Run `python scripts/interop_hybrid.py --bench NEW_DIRECTORY` for raw samples and a summary. Android 16 x86_64 emulator, release build of core d972155, Go 1.26.12 and quic-go v0.67.0 on the same emulator. Each of six rounds rotates the order of six cases. Each case uses a fresh process, 20 warmups and 200 measured connections without session tickets. Both mixed modes negotiated X25519MLKEM768. The X25519-only server used the default client.
