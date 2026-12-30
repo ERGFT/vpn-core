@@ -24,13 +24,13 @@ impl Drop for Server {
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
 async fn tuic_v5_echo() {
-    echo("tuic").await
+    echo("tuic", false).await
 }
 #[cfg(feature = "anytls")]
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
 async fn anytls_echo() {
-    echo("anytls").await
+    echo("anytls", false).await
 }
 
 #[tokio::test]
@@ -39,12 +39,24 @@ async fn strict_hybrid_singbox_echo() {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
     #[cfg(feature = "tuic")]
-    echo("tuic").await;
+    echo("tuic", false).await;
     #[cfg(feature = "anytls")]
-    echo("anytls").await;
+    echo("anytls", false).await;
 }
 
-async fn echo(kind: &str) {
+#[path = "support/impaired_link.rs"]
+mod impaired_link;
+
+#[cfg(feature = "tuic")]
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn strict_hybrid_tuic_recovers_after_packet_loss_and_outage() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    echo("tuic", true).await;
+}
+
+async fn echo(kind: &str, impaired: bool) {
     let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = if kind == "tuic" {
         server.local_addr().unwrap().port()
@@ -81,6 +93,12 @@ async fn echo(kind: &str) {
     );
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(server.0.try_wait().unwrap().is_none());
+    let link = if impaired {
+        Some(impaired_link::Link::start(port).await)
+    } else {
+        None
+    };
+    let port = link.as_ref().map_or(port, |link| link.port);
     let outbound: Box<dyn Outbound> = match kind {
         #[cfg(feature = "tuic")]
         "tuic" => Box::new(
@@ -135,6 +153,10 @@ async fn echo(kind: &str) {
         let mut echo = [0; 5];
         stream.read_exact(&mut echo).await.unwrap();
         assert_eq!(&echo, b"hello");
+        if let Some(link) = &link {
+            link.assert_recovery(&mut stream).await;
+            return;
+        }
         if kind == "anytls" {
             assert_eq!(outbound.capabilities().udp, Some(false));
             return;
