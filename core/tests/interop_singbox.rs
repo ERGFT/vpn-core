@@ -33,6 +33,17 @@ async fn anytls_echo() {
     echo("anytls").await
 }
 
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn strict_hybrid_singbox_echo() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    #[cfg(feature = "tuic")]
+    echo("tuic").await;
+    #[cfg(feature = "anytls")]
+    echo("anytls").await;
+}
+
 async fn echo(kind: &str) {
     let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = if kind == "tuic" {
@@ -58,13 +69,14 @@ async fn echo(kind: &str) {
     let path = std::env::temp_dir().join(format!("sb-{id}.json"));
     std::fs::write(&path, config.to_string()).unwrap();
     drop(server);
+    let mut command = Command::new(std::env::var_os("SING_BOX_BIN").unwrap());
+    // The pinned 1.12.8 build can default to classical-only negotiation.
+    // Opt in on the peer only for the positive strict-mode cases.
+    if reality_core::transport::hybrid_required() {
+        command.env("GODEBUG", "tlsmlkem=1");
+    }
     let mut server = Server(
-        Command::new(std::env::var_os("SING_BOX_BIN").unwrap())
-            .arg("run")
-            .arg("-c")
-            .arg(&path)
-            .spawn()
-            .unwrap(),
+        command.arg("run").arg("-c").arg(&path).spawn().unwrap(),
         path,
     );
     tokio::time::sleep(Duration::from_millis(500)).await;

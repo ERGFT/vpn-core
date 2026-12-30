@@ -25,12 +25,14 @@ async fn start_app() -> Running {
     let ca_file = serde_json::to_string(&required("HYSTERIA2_CA_FILE")).unwrap();
     let json = format!(
         r#"{{
+          "require_hybrid_tls": {strict},
           "inbounds": [{{"type":"socks","listen":"127.0.0.1","listen_port":0}}],
           "outbounds": [{{"type":"hysteria2","tag":"hy2",
             "link":"hysteria2://interop-password@127.0.0.1:{ports}?sni=localhost",
             "ca_file":{ca_file}}}],
           "route": {{"final":"hy2"}}
-        }}"#
+        }}"#,
+        strict = reality_core::transport::hybrid_required()
     );
     let config = Config::parse(&json).unwrap_or_else(|error| panic!("config: {error}\n{json}"));
     App::build(&config)
@@ -165,7 +167,12 @@ async fn udp_round_trip(
     let mut response = vec![0; 65_535];
     let (size, _) = tokio::time::timeout(TIMEOUT, socket.recv_from(&mut response))
         .await
-        .expect("Hysteria UDP echo timed out")
+        .unwrap_or_else(|_| {
+            panic!(
+                "Hysteria UDP echo timed out for {destination} ({} bytes)",
+                payload.len()
+            )
+        })
         .unwrap();
     assert_socks_udp_reply(&response[..size], destination, expected_reply);
 }
@@ -173,6 +180,19 @@ async fn udp_round_trip(
 #[tokio::test]
 #[ignore = "requires the pinned official Hysteria 2 server; run scripts/interop_hysteria2.sh"]
 async fn official_server_tcp_and_udp_ipv4_ipv6_large_and_multiple_destinations() {
+    official_echo(false).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the pinned official Hysteria 2 server"]
+async fn strict_hybrid_hysteria2_echo() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    official_echo(true).await;
+}
+
+async fn official_echo(strict: bool) {
+    assert_eq!(reality_core::transport::hybrid_required(), strict);
     let _ = tracing_subscriber::fmt()
         .with_test_writer()
         .with_max_level(tracing::Level::DEBUG)
@@ -220,6 +240,11 @@ async fn official_server_tcp_and_udp_ipv4_ipv6_large_and_multiple_destinations()
     )
     .await;
     drop(control);
+
+    // Port hopping and network changes are covered by the longer default run.
+    if strict {
+        return;
+    }
 
     // The production outbound starts hopping 30 seconds after authentication.
     // Keep the existing QUIC connection active while crossing the hop; an
