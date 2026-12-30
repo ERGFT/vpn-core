@@ -24,13 +24,13 @@ impl Drop for Server {
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
 async fn tuic_v5_echo() {
-    echo("tuic", false).await
+    echo("tuic", None).await
 }
 #[cfg(feature = "anytls")]
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
 async fn anytls_echo() {
-    echo("anytls", false).await
+    echo("anytls", None).await
 }
 
 #[tokio::test]
@@ -39,13 +39,14 @@ async fn strict_hybrid_singbox_echo() {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
     #[cfg(feature = "tuic")]
-    echo("tuic", false).await;
+    echo("tuic", None).await;
     #[cfg(feature = "anytls")]
-    echo("anytls", false).await;
+    echo("anytls", None).await;
 }
 
 #[path = "support/impaired_link.rs"]
 mod impaired_link;
+use impaired_link::Scenario;
 
 #[cfg(feature = "tuic")]
 #[tokio::test]
@@ -53,10 +54,28 @@ mod impaired_link;
 async fn strict_hybrid_tuic_recovers_after_packet_loss_and_outage() {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
-    echo("tuic", true).await;
+    echo("tuic", Some(Scenario::Short)).await;
 }
 
-async fn echo(kind: &str, impaired: bool) {
+#[cfg(feature = "tuic")]
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn strict_hybrid_tuic_recovers_after_five_second_outage() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    echo("tuic", Some(Scenario::Long)).await;
+}
+
+#[cfg(feature = "tuic")]
+#[tokio::test]
+#[ignore = "requires SING_BOX_BIN"]
+async fn strict_hybrid_tuic_expires_during_minute_outage() {
+    let _guard =
+        reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
+    echo("tuic", Some(Scenario::Expire)).await;
+}
+
+async fn echo(kind: &str, impaired: Option<Scenario>) {
     let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = if kind == "tuic" {
         server.local_addr().unwrap().port()
@@ -93,7 +112,7 @@ async fn echo(kind: &str, impaired: bool) {
     );
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(server.0.try_wait().unwrap().is_none());
-    let link = if impaired {
+    let link = if impaired.is_some() {
         Some(impaired_link::Link::start(port).await)
     } else {
         None
@@ -146,33 +165,36 @@ async fn echo(kind: &str, impaired: bool) {
         let (n, a) = udp.recv_from(&mut buf).await.unwrap();
         udp.send_to(&buf[..n], a).await.unwrap();
     });
-    tokio::time::timeout(Duration::from_secs(12), async {
-        let mut stream = outbound.connect(&meta).await.unwrap();
-        stream.write_all(b"hello").await.unwrap();
-        stream.flush().await.unwrap();
-        let mut echo = [0; 5];
-        stream.read_exact(&mut echo).await.unwrap();
-        assert_eq!(&echo, b"hello");
-        if let Some(link) = &link {
-            link.assert_recovery(&mut stream).await;
-            return;
-        }
-        if kind == "anytls" {
-            assert_eq!(outbound.capabilities().udp, Some(false));
-            return;
-        }
-        meta.network = Network::Udp;
-        meta.port = udp_port;
-        let association = outbound.udp(&meta).await.unwrap();
-        association
-            .send(meta.target.clone(), udp_port, b"udp".to_vec())
-            .await
-            .unwrap();
-        assert_eq!(
-            association.recv().await.unwrap(),
-            Some((meta.target, udp_port, b"udp".to_vec()))
-        );
-    })
+    tokio::time::timeout(
+        Duration::from_secs(if impaired.is_some() { 90 } else { 12 }),
+        async {
+            let mut stream = outbound.connect(&meta).await.unwrap();
+            stream.write_all(b"hello").await.unwrap();
+            stream.flush().await.unwrap();
+            let mut echo = [0; 5];
+            stream.read_exact(&mut echo).await.unwrap();
+            assert_eq!(&echo, b"hello");
+            if let Some(link) = &link {
+                link.assert_recovery(&mut stream, impaired.unwrap()).await;
+                return;
+            }
+            if kind == "anytls" {
+                assert_eq!(outbound.capabilities().udp, Some(false));
+                return;
+            }
+            meta.network = Network::Udp;
+            meta.port = udp_port;
+            let association = outbound.udp(&meta).await.unwrap();
+            association
+                .send(meta.target.clone(), udp_port, b"udp".to_vec())
+                .await
+                .unwrap();
+            assert_eq!(
+                association.recv().await.unwrap(),
+                Some((meta.target, udp_port, b"udp".to_vec()))
+            );
+        },
+    )
     .await
     .unwrap()
 }
