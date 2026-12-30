@@ -20,6 +20,7 @@ pub struct Link {
     offline: Arc<AtomicBool>,
     drops: Arc<AtomicUsize>,
     handover: Arc<AtomicBool>,
+    expired: Arc<AtomicBool>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -39,6 +40,8 @@ impl Link {
         let blocked = offline.clone();
         let lost = drops.clone();
         let handover = Arc::new(AtomicBool::new(false));
+        let expired = Arc::new(AtomicBool::new(false));
+        let replace_client = expired.clone();
         let switch = handover.clone();
         let task = tokio::spawn(async move {
             let mut buf = vec![0; 65535];
@@ -81,7 +84,11 @@ impl Link {
                         lost.fetch_add(1, Ordering::SeqCst);
                         continue;
                     }
-                    if client != Some(from) {
+                    // Allow one new client socket after idle expiry, retaining
+                    // the original server-facing socket and route.
+                    if replace_client.swap(false, Ordering::SeqCst) {
+                        client = Some(from);
+                    } else if client != Some(from) {
                         continue;
                     }
                     server
@@ -105,6 +112,7 @@ impl Link {
             offline,
             drops,
             handover,
+            expired,
             task,
         }
     }
@@ -148,6 +156,7 @@ impl Link {
             assert!(elapsed >= Duration::from_secs(5));
             assert!(self.drops.load(Ordering::SeqCst) > 1);
             tokio::time::sleep_until(started + Duration::from_secs(60)).await;
+            self.expired.store(true, Ordering::SeqCst);
             self.offline.store(false, Ordering::SeqCst);
             return;
         }

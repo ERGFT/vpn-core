@@ -364,7 +364,7 @@ async fn strict_hybrid_recovers_after_five_second_outage() {
 
 #[tokio::test]
 #[ignore = "requires the pinned official Hysteria 2 server"]
-async fn strict_hybrid_expires_during_minute_outage() {
+async fn strict_hybrid_redials_on_demand_after_minute_outage() {
     exercise_link(Scenario::Expire).await;
 }
 
@@ -399,6 +399,11 @@ async fn exercise_link(scenario: Scenario) {
     if scenario == Scenario::Handover {
         link.change_network(&mut tcp, || assert!(app.network_changed() > 0))
             .await;
+    } else {
+        link.assert_recovery(&mut tcp, scenario).await;
+    }
+    if matches!(scenario, Scenario::Handover | Scenario::Expire) {
+        let start = std::time::Instant::now();
         tokio::time::timeout(TIMEOUT, async {
             let mut fresh = TcpStream::connect(app.listen_addrs[0]).await.unwrap();
             assert_eq!(socks_request(&mut fresh, 1, target).await.0, 0);
@@ -409,11 +414,7 @@ async fn exercise_link(scenario: Scenario) {
         })
         .await
         .expect("fresh path must work");
-    } else {
-        link.assert_recovery(&mut tcp, scenario).await;
-    }
-    if scenario == Scenario::Expire {
-        return;
+        println!("fresh_echo_ms={}", start.elapsed().as_millis());
     }
     let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let mut control = TcpStream::connect(app.listen_addrs[0]).await.unwrap();

@@ -69,7 +69,7 @@ async fn strict_hybrid_tuic_recovers_after_five_second_outage() {
 #[cfg(feature = "tuic")]
 #[tokio::test]
 #[ignore = "requires SING_BOX_BIN"]
-async fn strict_hybrid_tuic_expires_during_minute_outage() {
+async fn strict_hybrid_tuic_redials_on_demand_after_minute_outage() {
     let _guard =
         reality_core::transport::bind_hybrid_runtime(&tokio::runtime::Handle::current()).unwrap();
     echo("tuic", Some(Scenario::Expire)).await;
@@ -186,10 +186,15 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
             let mut echo = [0; 5];
             stream.read_exact(&mut echo).await.unwrap();
             assert_eq!(&echo, b"hello");
-            if let Some(link) = &link {
-                if impaired == Some(Scenario::Handover) {
+            if let (Some(link), Some(scenario)) = (&link, impaired) {
+                if scenario == Scenario::Handover {
                     link.change_network(&mut stream, || outbound.network_changed())
                         .await;
+                } else {
+                    link.assert_recovery(&mut stream, scenario).await;
+                }
+                if matches!(scenario, Scenario::Handover | Scenario::Expire) {
+                    let start = std::time::Instant::now();
                     tokio::time::timeout(Duration::from_secs(12), async {
                         let mut fresh = outbound.connect(&meta).await.unwrap();
                         fresh.write_all(b"fresh").await.unwrap();
@@ -199,8 +204,7 @@ async fn echo(kind: &str, impaired: Option<Scenario>) {
                     })
                     .await
                     .expect("fresh path must work");
-                } else {
-                    link.assert_recovery(&mut stream, impaired.unwrap()).await;
+                    println!("fresh_echo_ms={}", start.elapsed().as_millis());
                 }
                 return;
             }
