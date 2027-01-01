@@ -27,7 +27,7 @@ impl TunnelContext {
     }
 
     pub async fn resolve(&self, name: &str) -> Result<Vec<IpAddr>> {
-        self.dns.lookup(name).await
+        Box::pin(self.dns.lookup(name)).await
     }
 }
 
@@ -141,21 +141,23 @@ impl ScopedDns {
     }
 
     pub async fn resolve(&self, name: &str, scope: ResolveScope<'_>) -> Result<Vec<IpAddr>> {
+        // A DNS lookup contains both address-family futures. Keep those
+        // buffers out of every enclosing decision, dial and relay future.
         match scope {
             ResolveScope::Tunnel(id) => self.tunnel(id)?.resolve(name).await,
             ResolveScope::Routing => {
-                self.routing
+                let dns = self
+                    .routing
                     .as_ref()
-                    .ok_or_else(|| Error::Config("route.resolver is required".into()))?
-                    .lookup(name)
-                    .await
+                    .ok_or_else(|| Error::Config("route.resolver is required".into()))?;
+                Box::pin(dns.lookup(name)).await
             }
             ResolveScope::Bootstrap => {
-                self.bootstrap
+                let dns = self
+                    .bootstrap
                     .as_ref()
-                    .ok_or_else(|| Error::Config("dns.bootstrap is required".into()))?
-                    .lookup_server_host(name)
-                    .await
+                    .ok_or_else(|| Error::Config("dns.bootstrap is required".into()))?;
+                Box::pin(dns.lookup_server_host(name)).await
             }
         }
     }

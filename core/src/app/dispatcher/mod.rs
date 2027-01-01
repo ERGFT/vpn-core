@@ -71,7 +71,7 @@ impl Snapshot {
         if let (true, Address::Domain(name)) = (resolve, &meta.target) {
             let candidates = match &decision.action {
                 Action::Tunnel(id) => self.dns.resolve(name, ResolveScope::Tunnel(id)).await?,
-                Action::Outbound(_) => self.application.lookup(name).await?,
+                Action::Outbound(_) => Box::pin(self.application.lookup(name)).await?,
                 Action::Block(_) => unreachable!(),
             };
             // Only filter addresses; an alternative action is never followed.
