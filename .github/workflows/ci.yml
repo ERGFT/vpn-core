@@ -101,7 +101,7 @@ jobs:
       - run: cargo check --locked --workspace --all-targets
       - run: cargo check --locked -p reality-client -p reality-ffi --no-default-features
       - run: cargo test --locked -p reality-core --features multi-tunnel --test multi_tunnel --test tunnel_dns --test tunnel_router
-      - run: cargo test --locked -p reality-core --features multi-tunnel --lib app::dispatcher::
+      - run: cargo test --locked -p reality-core --features multi-tunnel --lib app::dispatcher::tests
       - run: cargo test --locked -p reality-core --features wireguard --lib wireguard::tests
 
   coverage:
