@@ -18,6 +18,7 @@ pub enum ResolveScope<'a> {
 pub struct TunnelContext {
     tunnel: Tunnel,
     dns: Dns,
+    pub(crate) outbound: Arc<dyn Outbound>,
 }
 
 impl TunnelContext {
@@ -26,7 +27,7 @@ impl TunnelContext {
     }
 
     pub async fn resolve(&self, name: &str) -> Result<Vec<IpAddr>> {
-        self.dns.lookup(name).await
+        Box::pin(self.dns.lookup(name)).await
     }
 }
 
@@ -42,6 +43,14 @@ impl ScopedDns {
     pub fn build(
         cfg: &Config,
         outbound: impl Fn(ResolveScope<'_>, &str) -> Option<Arc<dyn Outbound>>,
+    ) -> Result<Self> {
+        Self::build_reusing(cfg, outbound, |_| None)
+    }
+
+    pub(crate) fn build_reusing(
+        cfg: &Config,
+        outbound: impl Fn(ResolveScope<'_>, &str) -> Option<Arc<dyn Outbound>>,
+        reuse: impl Fn(&str) -> Option<Arc<TunnelContext>>,
     ) -> Result<Self> {
         validate_tunnels(cfg)?;
         let route = &cfg.route;
@@ -76,13 +85,9 @@ impl ScopedDns {
                 strategy: dns.strategy,
                 cache_size: dns.cache_size,
             };
-            let resolver = Dns::build(
-                &config,
-                &|name| outbound(scope, name),
-                default_detour,
-                &geo,
-                None,
-            )?;
+            let tag_out = server.detour.as_deref().unwrap_or(default_detour);
+            let bound = outbound(scope, tag_out);
+            let resolver = Dns::build(&config, &|_| bound.clone(), default_detour, &geo, None)?;
             // DNS_INTERNAL bypasses DirectOutbound's resolver to prevent a
             // cycle. Until scoped bootstrap is wired into the dial path this
             // would resolve the upstream hostname through the OS outside TUN.
@@ -91,16 +96,24 @@ impl ScopedDns {
                     "{tag}: scoped direct DNS requires an IP upstream"
                 )));
             }
-            Ok::<_, Error>(resolver)
+            Ok::<_, Error>((resolver, bound))
         };
         let mut tunnels = HashMap::new();
         for tunnel in &route.tunnels {
-            let resolver = build(ResolveScope::Tunnel(&tunnel.id), &tunnel.dns_server)?;
+            if let Some(context) = reuse(&tunnel.id) {
+                tunnels.insert(tunnel.id.clone(), context);
+                continue;
+            }
+            let scope = ResolveScope::Tunnel(&tunnel.id);
+            let (resolver, exit) = build(scope, &tunnel.dns_server)?;
+            let exit = exit
+                .ok_or_else(|| Error::Config(format!("{}: missing tunnel outbound", tunnel.id)))?;
             tunnels.insert(
                 tunnel.id.clone(),
                 Arc::new(TunnelContext {
                     tunnel: tunnel.clone(),
                     dns: resolver,
+                    outbound: exit,
                 }),
             );
         }
@@ -110,12 +123,14 @@ impl ScopedDns {
                 .resolver
                 .as_deref()
                 .map(|tag| build(ResolveScope::Routing, tag))
-                .transpose()?,
+                .transpose()?
+                .map(|(dns, _)| dns),
             bootstrap: dns
                 .bootstrap
                 .as_deref()
                 .map(|tag| build(ResolveScope::Bootstrap, tag))
-                .transpose()?,
+                .transpose()?
+                .map(|(dns, _)| dns),
         })
     }
 
@@ -126,21 +141,23 @@ impl ScopedDns {
     }
 
     pub async fn resolve(&self, name: &str, scope: ResolveScope<'_>) -> Result<Vec<IpAddr>> {
+        // A DNS lookup contains both address-family futures. Keep those
+        // buffers out of every enclosing decision, dial and relay future.
         match scope {
             ResolveScope::Tunnel(id) => self.tunnel(id)?.resolve(name).await,
             ResolveScope::Routing => {
-                self.routing
+                let dns = self
+                    .routing
                     .as_ref()
-                    .ok_or_else(|| Error::Config("route.resolver is required".into()))?
-                    .lookup(name)
-                    .await
+                    .ok_or_else(|| Error::Config("route.resolver is required".into()))?;
+                Box::pin(dns.lookup(name)).await
             }
             ResolveScope::Bootstrap => {
-                self.bootstrap
+                let dns = self
+                    .bootstrap
                     .as_ref()
-                    .ok_or_else(|| Error::Config("dns.bootstrap is required".into()))?
-                    .lookup_server_host(name)
-                    .await
+                    .ok_or_else(|| Error::Config("dns.bootstrap is required".into()))?;
+                Box::pin(dns.lookup_server_host(name)).await
             }
         }
     }
@@ -149,6 +166,7 @@ impl ScopedDns {
     pub fn network_changed(&self) {
         for context in self.tunnels.values() {
             context.dns.network_changed();
+            context.outbound.network_changed();
         }
         for resolver in self.routing.iter().chain(&self.bootstrap) {
             resolver.network_changed();

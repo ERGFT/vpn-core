@@ -67,6 +67,16 @@ impl DecisionRouter {
         let (route, dns) = prepare_route(cfg)?;
         route.check_inverted_ip()?;
         let geo = load_geo(&route, dns.as_ref())?;
+        Self::compile(cfg, &route, &tags, &geo)
+    }
+
+    pub(crate) fn compile(
+        cfg: &Config,
+        route: &crate::app::config::RouteConfig,
+        tags: &[String],
+        geo: &rules::GeoFiles,
+    ) -> Result<Self> {
+        let dns = cfg.dns.as_ref();
         let outbound = |tag: &str| -> Result<Action> {
             let out = cfg
                 .outbounds
@@ -101,7 +111,7 @@ impl DecisionRouter {
                 Some(id) => Action::Tunnel(id.as_str().into()),
                 None => outbound(&rule.outbound)?,
             };
-            rules.push(rules::compile_with(i, rule, action, &geo)?);
+            rules.push(rules::compile_with(i, rule, action, geo)?);
         }
         let resolve_unmatched =
             route.domain_strategy == DomainStrategy::IpIfNonMatch && rules.iter().any(Rule::has_ip);
@@ -110,7 +120,6 @@ impl DecisionRouter {
             fallback,
             resolve_unmatched,
             requires_fakeip: dns
-                .as_ref()
                 .is_some_and(|d| d.servers.iter().any(|s| s.address.trim() == "fakeip")),
         })
     }

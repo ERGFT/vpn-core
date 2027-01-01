@@ -9,13 +9,13 @@ use crate::error::{Error, Result};
 
 use super::OutboundKind;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct OutboundConfig {
     pub tag: String,
     pub(crate) settings: OutboundSettings,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum OutboundSettings {
     Vless(VlessConfig),
     Trojan(TrojanConfig),
@@ -35,13 +35,13 @@ pub(crate) enum OutboundSettings {
     Fallback(FallbackConfig),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum SecretSource {
     Inline(String),
     File(PathBuf),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct ProxyAuth {
     pub username: String,
     pub password: SecretSource,
@@ -56,7 +56,7 @@ impl SecretSource {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct VlessConfig {
     pub link: SecretSource,
     pub ca_file: Option<PathBuf>,
@@ -66,7 +66,7 @@ pub(crate) struct VlessConfig {
     pub fragment: Option<crate::transport::fragment::FragmentConfig>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct TrojanConfig {
     pub link: SecretSource,
     pub ca_file: Option<PathBuf>,
@@ -74,18 +74,18 @@ pub(crate) struct TrojanConfig {
     pub fragment: Option<crate::transport::fragment::FragmentConfig>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Hysteria2OutboundConfig {
     pub link: SecretSource,
     pub ca_file: Option<PathBuf>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct ShadowsocksOutboundConfig {
     pub link: SecretSource,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct ProxyConfig {
     pub server: String,
     pub port: u16,
@@ -102,7 +102,7 @@ impl ProxyConfig {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct HttpConnectConfig {
     pub proxy: ProxyConfig,
     pub tls: bool,
@@ -110,20 +110,20 @@ pub(crate) struct HttpConnectConfig {
     pub ca_file: Option<PathBuf>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct DirectConfig {
     pub fragment: Option<crate::transport::fragment::FragmentConfig>,
     pub noises: Vec<crate::transport::noise::NoiseConfig>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct SelectorConfig {
     pub outbounds: Vec<String>,
     pub subscriptions: Vec<String>,
     pub default: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct UrltestConfig {
     pub outbounds: Vec<String>,
     pub subscriptions: Vec<String>,
@@ -132,7 +132,7 @@ pub(crate) struct UrltestConfig {
     pub tolerance: Option<u64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct FallbackConfig {
     pub outbounds: Vec<String>,
     pub subscriptions: Vec<String>,

@@ -13,7 +13,7 @@ pub enum Strategy {
     Ipv6Only,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DnsServerConfig {
     pub tag: String,

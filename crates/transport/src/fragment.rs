@@ -52,7 +52,7 @@ pub struct Fragment {
 }
 
 /// Число или строка «от-до» в файле настроек.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum NumOrRange {
     Num(u32),
@@ -84,7 +84,7 @@ pub fn parse_range(s: &str, what: &str) -> Result<Range> {
 }
 
 /// Раздел `fragment` в настройках выхода.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FragmentConfig {
     /// `"tlshello"` или `"от-до"` (номера записей).
