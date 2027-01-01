@@ -185,6 +185,12 @@ pub type HostResolver = dyn Fn(String) -> futures_util::future::BoxFuture<'stati
     + Send
     + Sync;
 
+#[cfg(feature = "multi-tunnel")]
+tokio::task_local! {
+    // Limit this binding to the dispatcher's DNS and dial futures.
+    pub(crate) static BOOTSTRAP: Arc<HostResolver>;
+}
+
 fn tun_resolver() -> &'static std::sync::RwLock<Option<Arc<HostResolver>>> {
     static R: std::sync::OnceLock<std::sync::RwLock<Option<Arc<HostResolver>>>> =
         std::sync::OnceLock::new();
@@ -204,6 +210,11 @@ pub fn set_tun_resolver(r: Option<Arc<HostResolver>>) {
 /// узнать адрес сервера через сам сервер, пришлось бы уже быть к нему
 /// подключённым.
 pub async fn resolve_server(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
+    #[cfg(feature = "multi-tunnel")]
+    if BOOTSTRAP.try_with(|_| ()).is_ok() {
+        // Never consult the runtime-wide stale server cache in a snapshot.
+        return resolve_host(host, port).await;
+    }
     let addresses = ADDRESSES.current();
     let key = format!("{host}:{port}");
     loop {
@@ -299,6 +310,16 @@ pub async fn resolve_host(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
         return Err(Error::Protocol(
             "числовое имя, не являющееся IPv4-адресом".into(),
         ));
+    }
+    #[cfg(feature = "multi-tunnel")]
+    if let Ok(resolve) = BOOTSTRAP.try_with(Arc::clone) {
+        let ips = tokio::time::timeout(DNS_TIMEOUT, resolve(host.to_owned()))
+            .await
+            .map_err(|_| Error::Protocol("bootstrap DNS timed out".into()))??;
+        return Ok(ips
+            .into_iter()
+            .map(|ip| SocketAddr::new(ip, port))
+            .collect());
     }
     if crate::net_protect::tun_active() {
         let r = tun_resolver()

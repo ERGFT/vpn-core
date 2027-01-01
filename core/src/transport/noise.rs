@@ -20,7 +20,7 @@ use crate::error::{Error, Result};
 use crate::transport::fragment::{parse_range, NumOrRange};
 use reality_transport::Range;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct NoiseConfig {
     #[serde(rename = "type")]

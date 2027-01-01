@@ -25,6 +25,12 @@ pub mod api;
 mod clash;
 mod composition;
 pub mod config;
+#[cfg(feature = "multi-tunnel")]
+#[allow(
+    dead_code,
+    reason = "Private until transport and TUN isolation are complete"
+)]
+mod dispatcher;
 pub mod dns;
 pub mod dns_in;
 pub mod events;
