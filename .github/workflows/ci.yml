@@ -105,6 +105,19 @@ jobs:
       - run: cargo test --locked -p reality-core --features multi-tunnel --test tunnel_tun
       - name: TUN owner routing and DNS isolation in a Linux network namespace
         run: bash scripts/tunnel_tun.sh
+      - name: Subscription and hybrid TLS regressions with multi-tunnel
+        run: |
+          cargo test --locked -p reality-core --features multi-tunnel --test app_groups subscription
+          cargo test --locked -p reality-core --features multi-tunnel --lib transport::tls_policy::tests
+      - name: Check CLI and C ABI with and without multi-tunnel
+        run: |
+          # Build separately to prevent Cargo feature unification across consumers.
+          cargo build --locked -p reality-client
+          cargo build --locked -p reality-ffi
+          python3 scripts/check_tunnel_artifacts.py target/debug off
+          cargo build --locked -p reality-client --features multi-tunnel
+          cargo build --locked -p reality-ffi --features multi-tunnel
+          python3 scripts/check_tunnel_artifacts.py target/debug on
       - run: cargo test --locked -p reality-core --features wireguard --lib wireguard::tests
 
   coverage:
