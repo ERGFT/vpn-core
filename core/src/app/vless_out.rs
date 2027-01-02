@@ -219,7 +219,7 @@ impl XudpSession {
         // GlobalID — один на сессию: сервер закрепляет за ней внешний порт.
         let mut global_id = [0u8; 8];
         rand::Rng::fill_bytes(&mut rand::rng(), &mut global_id);
-        tokio::spawn(async move {
+        crate::transport::scope::spawn(async move {
             let stream = match dial(
                 &cfg,
                 &transport,
@@ -360,7 +360,7 @@ impl PerDestSession {
         let transport = self.transport.clone();
         let down = self.down_tx.clone();
         let budget = self.budget.clone();
-        tokio::spawn(async move {
+        crate::transport::scope::spawn(async move {
             let session = async {
                 let stream = match dial(&cfg, &transport, Command::Udp, addr.clone(), port).await {
                     Ok(s) => s,

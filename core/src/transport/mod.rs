@@ -8,9 +8,16 @@ pub use reality_transport::h2pool;
 pub mod httpupgrade;
 pub mod noise;
 pub mod quic;
+pub(crate) mod scope;
 pub use reality_transport::raw;
 pub mod tcp_tls;
 mod tls_policy;
+#[cfg(all(test, feature = "multi-tunnel"))]
+pub(crate) fn test_tls_client(roots: rustls::RootCertStore) -> Result<rustls::ClientConfig> {
+    Ok(tls_policy::builder()?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
 pub use tls_policy::{bind_hybrid_runtime, hybrid_required};
 pub mod ws;
 pub mod xhttp;

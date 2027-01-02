@@ -198,7 +198,7 @@ impl ShadowsocksUdp {
         let (down_tx, down_rx) = mpsc::channel::<Packet>(QUEUE);
         let is_sip022 = config.method().is_aead_2022();
         let client_session_id = if is_sip022 { random_session_id() } else { 0 };
-        tokio::spawn(async move {
+        crate::transport::scope::spawn(async move {
             let run = async {
                 let addr = config.udp_external_addr();
                 let addrs = resolve_endpoint(addr).await?;

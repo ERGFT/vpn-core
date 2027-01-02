@@ -211,14 +211,14 @@ impl SessionSocket {
         let (out, mut out_rx) = mpsc::channel::<Vec<u8>>(QUEUE);
         let (in_tx, inbox) = mpsc::channel::<Vec<u8>>(QUEUE);
         let s = session.clone();
-        let writer = tokio::spawn(async move {
+        let writer = crate::transport::scope::spawn(async move {
             while let Some(d) = out_rx.recv().await {
                 if s.send(target.clone(), port, d).await.is_err() {
                     break;
                 }
             }
         });
-        let reader = tokio::spawn(async move {
+        let reader = crate::transport::scope::spawn(async move {
             while let Ok(Some((_, _, data))) = session.recv().await {
                 // Переполнение — потеря пакета, как в сети.
                 match in_tx.try_send(data) {

@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
-    transport::tcp_tls::{HostResolver, BOOTSTRAP},
+    transport::scope::Generation,
 };
 use futures_util::future::BoxFuture;
 use reality_net::{Address, AsyncStream};
@@ -40,6 +40,7 @@ struct Snapshot {
 struct Binding {
     meta: Metadata,
     exit: Arc<dyn Outbound>,
+    transport: Arc<Generation>,
 }
 
 impl Snapshot {
@@ -48,7 +49,7 @@ impl Snapshot {
             .router
             .decide(&mut meta, &self.dns, self.application.fakeip())
             .await?;
-        let (exit, resolve) = match &decision.action {
+        let (exit, resolve, transport) = match &decision.action {
             Action::Block(reason) => {
                 return Err(Error::Protocol(format!("route blocked: {reason:?}")))
             }
@@ -57,6 +58,7 @@ impl Snapshot {
                 (
                     context.outbound.clone(),
                     context.tunnel().resolve == Resolve::Local,
+                    context.transport.current(),
                 )
             }
             Action::Outbound(tag) => {
@@ -65,13 +67,21 @@ impl Snapshot {
                     .get(tag.as_ref())
                     .cloned()
                     .ok_or_else(|| Error::Config("missing selected outbound".into()))?;
-                (exit, self.direct.contains(tag.as_ref()))
+                (
+                    exit,
+                    self.direct.contains(tag.as_ref()),
+                    self.dns.control.current(),
+                )
             }
         };
         if let (true, Address::Domain(name)) = (resolve, &meta.target) {
             let candidates = match &decision.action {
                 Action::Tunnel(id) => self.dns.resolve(name, ResolveScope::Tunnel(id)).await?,
-                Action::Outbound(_) => Box::pin(self.application.lookup(name)).await?,
+                Action::Outbound(_) => {
+                    transport
+                        .run(Box::pin(self.application.lookup(name)))
+                        .await?
+                }
                 Action::Block(_) => unreachable!(),
             };
             // Only filter addresses; an alternative action is never followed.
@@ -90,14 +100,10 @@ impl Snapshot {
             };
         }
         meta.rule = decision.rule.map(|n| format!("rule {n}").into());
-        Ok(Binding { meta, exit })
-    }
-
-    fn bootstrap(&self) -> Arc<HostResolver> {
-        let dns = self.dns.clone();
-        Arc::new(move |name| {
-            let dns = dns.clone();
-            Box::pin(async move { dns.resolve(&name, ResolveScope::Bootstrap).await })
+        Ok(Binding {
+            meta,
+            exit,
+            transport,
         })
     }
 
@@ -203,11 +209,10 @@ impl Dispatcher {
         }
         let (snapshot, network) = self.acquire();
         let flow = async {
-            let mut stream = BOOTSTRAP
-                .scope(snapshot.bootstrap(), async {
-                    let binding = snapshot.bind(meta).await?;
-                    binding.exit.connect(&binding.meta).await
-                })
+            let binding = snapshot.bind(meta).await?;
+            let mut stream = binding
+                .transport
+                .run(async { binding.exit.connect(&binding.meta).await })
                 .await?;
             relay(stream.as_mut()).await
         };
@@ -224,18 +229,17 @@ impl Dispatcher {
         }
         let (snapshot, network) = self.acquire();
         let flow = async {
-            let udp = BOOTSTRAP
-                .scope(snapshot.bootstrap(), async {
-                    let binding = snapshot.bind(meta).await?;
-                    let session = binding.exit.udp(&binding.meta).await?;
-                    Ok::<_, Error>(BoundUdp {
-                        session,
-                        target: binding.meta.target,
-                        port: binding.meta.port,
-                        bootstrap: snapshot.bootstrap(),
-                    })
-                })
+            let binding = snapshot.bind(meta).await?;
+            let session = binding
+                .transport
+                .run(async { binding.exit.udp(&binding.meta).await })
                 .await?;
+            let udp = BoundUdp {
+                session,
+                target: binding.meta.target,
+                port: binding.meta.port,
+                transport: binding.transport,
+            };
             relay(&udp).await
         };
         run(&snapshot.stop, &network, flow).await
@@ -260,21 +264,22 @@ pub(super) struct BoundUdp {
     session: Arc<dyn UdpSession>,
     target: Address,
     port: u16,
-    bootstrap: Arc<HostResolver>,
+    transport: Arc<Generation>,
 }
 
 impl BoundUdp {
     pub(super) async fn send(&self, data: Vec<u8>) -> Result<()> {
-        BOOTSTRAP
-            .scope(
-                self.bootstrap.clone(),
-                self.session.send(self.target.clone(), self.port, data),
-            )
+        self.transport
+            .run(async {
+                self.session
+                    .send(self.target.clone(), self.port, data)
+                    .await
+            })
             .await
     }
     pub(super) async fn recv(&self) -> Result<Option<Packet>> {
-        BOOTSTRAP
-            .scope(self.bootstrap.clone(), self.session.recv())
+        self.transport
+            .run(async { self.session.recv().await })
             .await
     }
 }

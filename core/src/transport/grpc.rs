@@ -106,7 +106,7 @@ pub async fn connect_grpc(cfg: &TransportConfig) -> Result<GrpcStream> {
     // Все gRPC-потоки к одному серверу — в одном HTTP/2-соединении, как у
     // Xray (`grpc.ClientConn` на сервер): меньше рукопожатий TLS/REALITY.
     let c = cfg.clone();
-    let lease = h2pool::acquire(
+    let lease = crate::transport::scope::acquire(
         &format!("grpc|{}", cfg.pool_key()),
         &h2pool::Limits::UNLIMITED,
         move || {
@@ -166,7 +166,7 @@ pub async fn connect_grpc(cfg: &TransportConfig) -> Result<GrpcStream> {
     // резервируем место (`reserve_capacity`) и ждём, пока h2 его даст
     // (`poll_capacity`). Раньше данные отдавались в `send_data` без этого,
     // и при медленном получателе h2 буферизовал их без ограничения.
-    tokio::spawn(async move {
+    crate::transport::scope::spawn(async move {
         let work = async {
             let mut buf = vec![0u8; READ_CHUNK];
             'outer: loop {
@@ -199,7 +199,7 @@ pub async fn connect_grpc(cfg: &TransportConfig) -> Result<GrpcStream> {
     // Принимающая половина: сырые DATA-фреймы HTTP/2 не совпадают по
     // границам с gRPC-сообщениями — копим в `HunkDecoder` и отдаём
     // вызывающему коду уже только полезную нагрузку из `Hunk.data`.
-    tokio::spawn(async move {
+    crate::transport::scope::spawn(async move {
         let work = async {
             let response = match tokio::time::timeout(RESPONSE_TIMEOUT, response_fut).await {
                 Ok(Ok(r)) => r,

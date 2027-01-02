@@ -255,7 +255,7 @@ impl UdpSession for Udp {
             flows.insert(key.clone(), tx);
             let cfg = self.cfg.clone();
             let replies = self.replies.clone();
-            tokio::spawn(async move {
+            crate::transport::scope::spawn(async move {
                 let (addr, port) = key;
                 let flow = async {
                     let mut tunnel = Tunnel::open(&cfg, &addr, port, Command::Udp).await?;

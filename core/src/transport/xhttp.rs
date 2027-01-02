@@ -358,11 +358,16 @@ mod h2c {
         })
     }
 
-    async fn acquire(cfg: &TransportConfig, st: &XhttpSettings) -> Result<h2pool::Lease> {
+    pub(super) async fn acquire(
+        cfg: &TransportConfig,
+        st: &XhttpSettings,
+    ) -> Result<h2pool::Lease> {
         let c = cfg.clone();
-        h2pool::acquire(&format!("xhttp|{}", cfg.pool_key()), &st.xmux, move || {
-            connect(c.clone())
-        })
+        crate::transport::scope::acquire(
+            &format!("xhttp|{}", cfg.pool_key()),
+            &st.xmux,
+            move || connect(c.clone()),
+        )
         .await
     }
 
@@ -384,7 +389,7 @@ mod h2c {
             .send_request(req, true)
             .map_err(|e| Error::Protocol(format!("xhttp: h2: {e}")))?;
         let _ = shared.download_lease.set(lease);
-        tokio::spawn(download(resp, down, shared, "GET"));
+        crate::transport::scope::spawn(download(resp, down, shared, "GET"));
         Ok(())
     }
 
@@ -418,8 +423,13 @@ mod h2c {
             Mode::StreamOne => {
                 let req = request(&st, &st.method, &st.url_path(None, None), true, None)?;
                 let (resp, tx) = send.send_request(req, false).map_err(h2err)?;
-                tokio::spawn(download(resp, down, shared.clone(), "POST (stream-one)"));
-                tokio::spawn(upload_stream(tx, up, shared));
+                crate::transport::scope::spawn(download(
+                    resp,
+                    down,
+                    shared.clone(),
+                    "POST (stream-one)",
+                ));
+                crate::transport::scope::spawn(upload_stream(tx, up, shared));
             }
             Mode::StreamUp | Mode::PacketUp => {
                 let session = Uuid::new_v4().to_string();
@@ -439,7 +449,7 @@ mod h2c {
                         None,
                     )?;
                     let (resp, _) = send.send_request(get, true).map_err(h2err)?;
-                    tokio::spawn(download(resp, down, shared.clone(), "GET"));
+                    crate::transport::scope::spawn(download(resp, down, shared.clone(), "GET"));
                 }
                 if st.mode == Mode::StreamUp {
                     let mut send = send
@@ -457,10 +467,14 @@ mod h2c {
                         None,
                     )?;
                     let (resp, tx) = send.send_request(req, false).map_err(h2err)?;
-                    tokio::spawn(discard_response(resp, shared.clone(), "POST (stream-up)"));
-                    tokio::spawn(upload_stream(tx, up, shared));
+                    crate::transport::scope::spawn(discard_response(
+                        resp,
+                        shared.clone(),
+                        "POST (stream-up)",
+                    ));
+                    crate::transport::scope::spawn(upload_stream(tx, up, shared));
                 } else {
-                    tokio::spawn(packet_uploader(send, st, session, up, shared));
+                    crate::transport::scope::spawn(packet_uploader(send, st, session, up, shared));
                 }
             }
         }
@@ -607,7 +621,7 @@ mod h2c {
                     .await
                     .map_err(|e| format!("xhttp: POST оборвался: {e}"))?;
                 let shared2 = shared.clone();
-                tokio::spawn(async move {
+                crate::transport::scope::spawn(async move {
                     let _permit = permit;
                     discard_response(resp, shared2, "POST (packet-up)").await;
                 });
@@ -692,11 +706,16 @@ mod h3c {
         Err(last.unwrap_or_else(|| Error::Protocol("xhttp: нет адресов сервера".into())))
     }
 
-    async fn acquire(cfg: &TransportConfig, st: &XhttpSettings) -> Result<h2pool::Lease<Send3>> {
+    pub(super) async fn acquire(
+        cfg: &TransportConfig,
+        st: &XhttpSettings,
+    ) -> Result<h2pool::Lease<Send3>> {
         let c = cfg.clone();
-        h2pool::acquire(&format!("xhttp3|{}", cfg.pool_key()), &st.xmux, move || {
-            Box::pin(connect(c.clone()))
-        })
+        crate::transport::scope::acquire(
+            &format!("xhttp3|{}", cfg.pool_key()),
+            &st.xmux,
+            move || Box::pin(connect(c.clone())),
+        )
         .await
     }
 
@@ -720,7 +739,7 @@ mod h3c {
             .map_err(|e| Error::Protocol(format!("xhttp: HTTP/3: {e}")))?;
         let (_, rx) = stream.split();
         let _ = shared.download_lease3.set(lease);
-        tokio::spawn(download(rx, down, shared, "GET"));
+        crate::transport::scope::spawn(download(rx, down, shared, "GET"));
         Ok(())
     }
 
@@ -749,8 +768,13 @@ mod h3c {
                 let req = h2c::request(&st, &st.method, &st.url_path(None, None), true, None)?;
                 let stream: Stream3 = send.send_request(req).await.map_err(h3err)?;
                 let (tx, rx) = stream.split();
-                tokio::spawn(download(rx, down, shared.clone(), "POST (stream-one)"));
-                tokio::spawn(upload_stream(tx, up, shared));
+                crate::transport::scope::spawn(download(
+                    rx,
+                    down,
+                    shared.clone(),
+                    "POST (stream-one)",
+                ));
+                crate::transport::scope::spawn(upload_stream(tx, up, shared));
             }
             Mode::StreamUp | Mode::PacketUp => {
                 let session = Uuid::new_v4().to_string();
@@ -772,7 +796,7 @@ mod h3c {
                     let mut stream: Stream3 = send.send_request(get).await.map_err(h3err)?;
                     stream.finish().await.map_err(h3err)?;
                     let (_, rx) = stream.split();
-                    tokio::spawn(download(rx, down, shared.clone(), "GET"));
+                    crate::transport::scope::spawn(download(rx, down, shared.clone(), "GET"));
                 }
                 if st.mode == Mode::StreamUp {
                     if let Some(l) = shared.lease3.get() {
@@ -787,10 +811,14 @@ mod h3c {
                     )?;
                     let stream: Stream3 = send.send_request(req).await.map_err(h3err)?;
                     let (tx, rx) = stream.split();
-                    tokio::spawn(discard_response(rx, shared.clone(), "POST (stream-up)"));
-                    tokio::spawn(upload_stream(tx, up, shared));
+                    crate::transport::scope::spawn(discard_response(
+                        rx,
+                        shared.clone(),
+                        "POST (stream-up)",
+                    ));
+                    crate::transport::scope::spawn(upload_stream(tx, up, shared));
                 } else {
-                    tokio::spawn(packet_uploader(send, st, session, up, shared));
+                    crate::transport::scope::spawn(packet_uploader(send, st, session, up, shared));
                 }
             }
         }
@@ -914,7 +942,7 @@ mod h3c {
                     .map_err(|e| format!("xhttp: POST оборвался: {e}"))?;
                 let (_, rx) = stream.split();
                 let shared2 = shared.clone();
-                tokio::spawn(async move {
+                crate::transport::scope::spawn(async move {
                     let _permit = permit;
                     discard_response(rx, shared2, "POST (packet-up)").await;
                 });
@@ -981,7 +1009,7 @@ mod h1 {
         let get = request(st, "GET", &st.url_path(Some(session), None), None, true);
         dl.write_all(get.as_bytes()).await?;
         dl.flush().await?;
-        tokio::spawn(download(dl, down, shared));
+        crate::transport::scope::spawn(download(dl, down, shared));
         Ok(())
     }
 
@@ -998,7 +1026,7 @@ mod h1 {
         } else {
             start_download(cfg, &st, &session, down, shared.clone()).await?;
         }
-        tokio::spawn(packet_uploader(cfg.clone(), st, session, up, shared));
+        crate::transport::scope::spawn(packet_uploader(cfg.clone(), st, session, up, shared));
         Ok(())
     }
 
@@ -1042,7 +1070,7 @@ mod h1 {
         let alive = Arc::new(AtomicBool::new(true));
         let alive2 = alive.clone();
         let shared = shared.clone();
-        tokio::spawn(async move {
+        crate::transport::scope::spawn(async move {
             let mut r = BufReader::new(r);
             let work = async {
                 loop {
@@ -1135,6 +1163,17 @@ mod h1 {
             r = work => if let Err(e) = r { shared.fail(e) },
         }
     }
+}
+
+#[cfg(all(test, feature = "multi-tunnel"))]
+pub(crate) async fn probe_pool(cfg: &TransportConfig, h3: bool) -> Result<()> {
+    let st = XhttpSettings::from_config(cfg)?;
+    if h3 {
+        h3c::acquire(cfg, &st).await?;
+    } else {
+        h2c::acquire(cfg, &st).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
