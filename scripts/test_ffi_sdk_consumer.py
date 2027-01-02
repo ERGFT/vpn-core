@@ -112,6 +112,10 @@ def verify_archive(platform: str, archive: Path) -> None:
         # Force the imported targets and pkg-config metadata to survive moving the SDK.
         sdk = root / "relocated SDK with spaces"
         shutil.move(str(initial_sdk), sdk)
+        if platform not in {"android-arm64-v8a", "ios-arm64"}:
+            mode = "on" if archive.name.endswith("-multi-tunnel.zip") else "off"
+            run([sys.executable, str(ROOT / "scripts/check_tunnel_artifacts.py"),
+                 str(sdk / "lib"), mode, "--only", "sdk"])
         linkages = ["static"]
         if platform != "ios-arm64":
             linkages.insert(0, "shared")

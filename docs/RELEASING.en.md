@@ -2,6 +2,14 @@
 
 [Русский](RELEASING.md) | **English**
 
+## Planned v0.4.0 artifacts
+
+Build two profiles for each target. Keep the existing standard names and add `-multi-tunnel` before the extension for [experimental builds](MULTI_TUNNEL.en.md). Both use the default protocols. Only the experimental profile enables the additional Cargo feature.
+
+- Expect four CLI binaries across Windows and Linux x86_64 and ten SDK archives across Windows/Linux x86_64, macOS/iOS arm64 and Android arm64-v8a. Verify every checksum before extracting variants into separate directories.
+- For example, compare `reality-client-windows-x86_64.exe` with `reality-client-windows-x86_64-multi-tunnel.exe` and `vpn-core-sdk-linux-x86_64.zip` with `vpn-core-sdk-linux-x86_64-multi-tunnel.zip`. Match the SDK manifest field `multi_tunnel` to the filename.
+- Check the CLI and extracted desktop SDK with both example files. Each standard build must reject them and each experimental build must accept them. Mobile builds require separate device tests. A successful PR build does not publish a release.
+
 Publish a stable tag only after checking the builds and artifacts.
 
 Compare the commit SHA for CI, the manual build and the tag. If `main` advances before publication, rerun preflight on its new head. The tag workflow rebuilds the files. Investigate checksum differences per artifact.

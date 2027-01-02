@@ -1,0 +1,101 @@
+{
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "auto_route": false
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "vless",
+      "tag": "edge-a",
+      "server": "a.example.net",
+      "server_port": 443,
+      "uuid": "11111111-1111-4111-8111-111111111111",
+      "tls": {
+        "enabled": true,
+        "server_name": "a.example.net"
+      }
+    },
+    {
+      "type": "hysteria2",
+      "tag": "edge-b",
+      "server": "b.example.net",
+      "server_port": 443,
+      "password": "example-only",
+      "tls": {
+        "enabled": true,
+        "server_name": "b.example.net"
+      }
+    },
+    {
+      "type": "direct",
+      "tag": "plain"
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "dns-a",
+        "server": "1.1.1.1",
+        "detour": "edge-a"
+      },
+      {
+        "type": "https",
+        "tag": "dns-b",
+        "server": "9.9.9.9",
+        "detour": "edge-b"
+      },
+      {
+        "type": "udp",
+        "tag": "boot",
+        "server": "192.0.2.53",
+        "detour": "plain"
+      },
+      {
+        "type": "fakeip",
+        "tag": "fake",
+        "inet4_range": "198.18.0.0/15"
+      }
+    ],
+    "bootstrap": "boot",
+    "final": "fake"
+  },
+  "tunnels": [
+    {
+      "tag": "work",
+      "outbound": "edge-a",
+      "dns": "dns-a",
+      "resolve": "remote"
+    },
+    {
+      "tag": "media",
+      "outbound": "edge-b",
+      "dns": "dns-b",
+      "resolve": "remote"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "domain_suffix": [
+          "corp.example"
+        ],
+        "tunnel": "work"
+      },
+      {
+        "user_id": [
+          10001
+        ],
+        "tunnel": "media"
+      }
+    ],
+    "final_tunnel": "work"
+  }
+}

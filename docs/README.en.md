@@ -19,6 +19,7 @@ and first run. This is the detailed reference.
 | [CONFIG.en.md](CONFIG.en.md) | supported subsets of the sing-box/Xray formats: inbounds, outbounds, rules, rule sets, server groups, subscriptions, `fragment`, and `noises` |
 | [DNS.en.md](DNS.en.md) | own DNS: DoH/DoT/DoQ servers, rules, cache, fake-IP |
 | [TUN.en.md](TUN.en.md) | system routing for TCP/UDP through a virtual interface, kill switch, and protocol limits |
+| [Multiple tunnels](MULTI_TUNNEL.en.md) | experimental builds, UID routing, local and remote resolution |
 | [API.en.md](API.en.md) | local API (Clash API), web dashboards, config reload |
 | [LINK.en.md](LINK.en.md) | `vless://` link parameters |
 | [WINDOWS.en.md](WINDOWS.en.md) | building and running on Windows |
