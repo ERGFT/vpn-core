@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 
 def main():
@@ -22,8 +23,19 @@ def main():
     library = {"win32": "reality.dll", "darwin": "libreality.dylib"}.get(
         sys.platform, "libreality.so"
     )
+    root = Path(__file__).resolve().parents[1]
+    version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    if args.only != "sdk":
+        output = subprocess.check_output([str(cli), "--version"], timeout=20)
+        if output.splitlines()[0] != f"reality-client {version}".encode():
+            raise SystemExit("CLI version differs from the workspace")
     if args.only != "cli":
-        validate = ctypes.CDLL(str(directory / library)).rc_validate
+        sdk = ctypes.CDLL(str(directory / library))
+        sdk.rc_version.argtypes = []
+        sdk.rc_version.restype = ctypes.c_char_p
+        if sdk.rc_version() != version.encode():
+            raise SystemExit("SDK version differs from the workspace")
+        validate = sdk.rc_validate
         validate.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         validate.restype = ctypes.c_int
     legacy = {
@@ -45,7 +57,7 @@ def main():
         "route": {"rules": [{"user_id": 42, "tunnel": "one"}], "final_tunnel": "two"},
     }
     invalid = dict(tunnels, route={"final_tunnel": "missing"})
-    examples = Path(__file__).resolve().parents[1] / "examples"
+    examples = root / "examples"
     if args.only == "sdk" and args.mode == "on":
         examples = directory.parent / "examples"
     enabled = args.mode == "on"

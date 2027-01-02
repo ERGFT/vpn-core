@@ -507,7 +507,7 @@ Release SDK содержит статическую библиотеку для 
 ## Эталон объявлений C ABI
 
 <!-- generated:abi -->
-Cargo workspace · `0.3.0`
+Cargo workspace · `0.4.0`
 
 ```c
 typedef int (*rc_protect)(int64_t fd, void *user);

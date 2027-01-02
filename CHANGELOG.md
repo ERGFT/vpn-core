@@ -8,6 +8,20 @@
 
 ## [Не выпущено]
 
+## 0.4.0 — подготовка к выпуску
+
+### Несколько туннелей через один TUN
+
+- В экспериментальных сборках правила выбирают выход и DNS для каждого соединения по домену, IP или UID. Один и тот же fake-IP может вести через разные туннели для двух приложений. Для UID нужен обработчик владельца соединения на стороне хоста.
+- У каждого туннеля свои кеши DNS и адресов серверов, пулы HTTP/2 и HTTP/3, QUIC-соединения и UDP-сессии. Ошибка обязательного DNS или прокси завершает соединение без перехода на запасной выход.
+- Ядро проверяет новую конфигурацию целиком до её применения. Открытые потоки могут завершиться на прежнем снимке. В Rust вызов `Running::close_retired_tunnels` закрывает потоки старых снимков.
+
+### Переход с 0.3.0
+
+- Для обычной установки выбирайте файлы без суффикса. Поддержка `tunnels` требует сборки `-multi-tunnel` или фичи Cargo `multi-tunnel`. Обычные конфигурации не требуют изменений. В C ABI набор функций сохранён.
+- Включите один вход TUN, перехват DNS и fake-IP. Группы и подписки в этом режиме не поддерживаются. См. [примеры и ограничения](docs/MULTI_TUNNEL.md).
+- В Linux CI проверены два тестовых UID, отказы DNS и прокси, смена сети и перечитывание под нагрузкой. Испытания на физических устройствах Android и iOS остаются отдельным этапом.
+
 ## [0.3.0] - 2026-12-30
 
 ### Протоколы и сборки
@@ -307,6 +321,20 @@ and the project follows [SemVer](https://semver.org/). The detailed
 stage-by-stage decision history is in [PLAN.md](PLAN.md) (in Russian).
 
 ## [Unreleased]
+
+## 0.4.0 — release preparation
+
+### Multiple tunnels through one TUN
+
+- In experimental builds, rules select an outbound and DNS per flow by domain, IP or UID. Two apps can reach the same fake-IP through different tunnels. UID routing requires a host connection-owner callback.
+- Each tunnel has separate DNS and server address caches, HTTP/2 and HTTP/3 pools, QUIC connections and UDP sessions. Required DNS or proxy failures end the flow without switching to a fallback exit.
+- The core validates an entire replacement configuration before applying it. Existing flows can finish on the previous snapshot. Rust callers can close retired flows with `Running::close_retired_tunnels`.
+
+### Upgrading from 0.3.0
+
+- Choose unsuffixed files for a standard installation. The `tunnels` field requires the `-multi-tunnel` build or the `multi-tunnel` Cargo feature. Existing configurations need no changes. The C ABI function set is unchanged.
+- Enable one TUN inbound, DNS interception and fake-IP. Groups and subscriptions are unsupported in this mode. See [examples and limitations](docs/MULTI_TUNNEL.en.md).
+- Linux CI covers two synthetic UIDs, DNS and proxy failures, network changes and reload under load. Physical Android and iOS device testing remains pending.
 
 ## [0.3.0] - 2026-12-30
 

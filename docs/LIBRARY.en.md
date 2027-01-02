@@ -523,7 +523,7 @@ is reported during core startup.
 ## Reviewed C ABI declarations
 
 <!-- generated:abi -->
-Cargo workspace · `0.3.0`
+Cargo workspace · `0.4.0`
 
 ```c
 typedef int (*rc_protect)(int64_t fd, void *user);

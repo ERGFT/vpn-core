@@ -17,7 +17,7 @@ lifecycle integration; see the [C ABI guide](docs/LIBRARY.en.md).
 
 **[Project map](docs/PROJECT_MAP.en.md)** · [Open interactive map](https://ergft.github.io/vpn-core/#en)
 
-[vpn-core 0.3.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.3.0) adds isolated SDK callbacks and faster cancellation of pending connections on network changes. See [build options](docs/FEATURES.en.md), [hybrid TLS](docs/SECURITY-MODEL.en.md) and [upgrading from 0.2.0](CHANGELOG.md).
+**Preparing 0.4.0.** The standard build keeps the existing configuration. The experimental build adds [multiple tunnels through one TUN](docs/MULTI_TUNNEL.en.md). See the [upgrade notes](CHANGELOG.md#changelog) or download [v0.3.0](https://github.com/ERGFT/vpn-core/releases/tag/v0.3.0).
 
 ## Choose your path
 

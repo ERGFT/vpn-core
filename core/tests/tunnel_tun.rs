@@ -282,6 +282,11 @@ async fn two_owners_one_tun() {
             start.elapsed()
         );
         drop(held);
+        // The last TCP dials may have entered the snapshot published by the
+        // final concurrent reload. Retire that snapshot too before checking
+        // that close_retired_tunnels drains every tracked test flow.
+        v["route"]["rules"][1]["tunnel"] = json!("media");
+        running.reload(parse(&v)).await.unwrap();
         let drain = std::time::Instant::now();
         running.close_retired_tunnels();
         timeout(Duration::from_secs(3), async {
@@ -290,10 +295,13 @@ async fn two_owners_one_tun() {
             }
         })
         .await
-        .expect("retired flows did not drain");
+        .unwrap_or_else(|_| {
+            panic!(
+                "retired flows did not drain: {:?}",
+                running.tracker().connections()
+            )
+        });
         println!("tracked flows drained in {:?}", drain.elapsed());
-        v["route"]["rules"][1]["tunnel"] = json!("media");
-        running.reload(parse(&v)).await.unwrap();
         flow(ip, 2, true, 21003).await;
         empty(&a);
         empty(&b);
