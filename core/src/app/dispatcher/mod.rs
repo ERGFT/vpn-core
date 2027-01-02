@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Internal data path. App startup remains gated until transport and TUN
-//! integration. A flow holds one snapshot from lookup through relay teardown.
+//! One snapshot per flow, from route selection through relay teardown.
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -44,7 +43,12 @@ struct Binding {
 }
 
 impl Snapshot {
-    async fn bind(&self, mut meta: Metadata) -> Result<Binding> {
+    #[cfg(test)]
+    async fn bind(&self, meta: Metadata) -> Result<Binding> {
+        self.bind_flow(meta, false).await
+    }
+
+    async fn bind_flow(&self, mut meta: Metadata, override_destination: bool) -> Result<Binding> {
         let decision = self
             .router
             .decide(&mut meta, &self.dns, self.application.fakeip())
@@ -74,6 +78,12 @@ impl Snapshot {
                 )
             }
         };
+        // Preserve the route decision and any recovered fake-IP name.
+        if override_destination && !matches!(meta.target, Address::Domain(_)) {
+            if let Some(name) = &meta.sniffed {
+                meta.target = Address::Domain(name.clone());
+            }
+        }
         if let (true, Address::Domain(name)) = (resolve, &meta.target) {
             let candidates = match &decision.action {
                 Action::Tunnel(id) => self.dns.resolve(name, ResolveScope::Tunnel(id)).await?,
@@ -116,6 +126,7 @@ impl Snapshot {
     }
 }
 
+#[derive(Clone)]
 struct State {
     current: Arc<Snapshot>,
     retired: Vec<Weak<Snapshot>>,
@@ -123,14 +134,49 @@ struct State {
 }
 
 pub(super) struct Dispatcher {
+    tracker: Arc<super::stats::Tracker>,
+    override_destination: bool,
     state: RwLock<State>,
     writer: Mutex<()>,
 }
 
 impl Dispatcher {
-    pub(super) fn new(cfg: &Config) -> Result<Self> {
+    #[cfg(test)]
+    fn new(cfg: &Config) -> Result<Self> {
+        Self::prepare(cfg, None, super::stats::Tracker::new())
+    }
+
+    // Stage reload separately. RouterHandle publishes the complete router
+    // only after listener preparation has also succeeded.
+    pub(super) fn prepare(
+        cfg: &Config,
+        previous: Option<&Self>,
+        tracker: Arc<super::stats::Tracker>,
+    ) -> Result<Self> {
+        let override_destination = cfg
+            .inbounds
+            .first()
+            .is_some_and(|i| i.sniff_override_destination);
+        if let Some(old) = previous {
+            let mut state = old
+                .state
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            state.network = CancellationToken::new();
+            let next = Self {
+                tracker,
+                override_destination,
+                state: RwLock::new(state),
+                writer: Mutex::new(()),
+            };
+            next.reload(cfg)?;
+            return Ok(next);
+        }
         let current = Arc::new(Snapshot::build(cfg, None)?);
         Ok(Self {
+            tracker,
+            override_destination,
             state: RwLock::new(State {
                 current,
                 retired: Vec::new(),
@@ -138,6 +184,26 @@ impl Dispatcher {
             }),
             writer: Mutex::new(()),
         })
+    }
+
+    pub(super) fn application(&self) -> Arc<Dns> {
+        self.acquire().0.application.clone()
+    }
+    pub(super) fn needs_owner(&self) -> bool {
+        self.acquire().0.router.needs_owner()
+    }
+
+    pub(super) async fn answer(&self, packet: &[u8]) -> Result<Option<Vec<u8>>> {
+        let (snapshot, network) = self.acquire();
+        let control = snapshot.dns.control.current();
+        run(
+            &snapshot.stop,
+            &network,
+            control.run(Box::pin(async {
+                Ok(super::dns::answer_bytes(&snapshot.application, packet, true).await)
+            })),
+        )
+        .await
     }
 
     fn acquire(&self) -> (Arc<Snapshot>, CancellationToken) {
@@ -193,6 +259,7 @@ impl Dispatcher {
         state.network.cancel();
         state.current.network_changed();
         for old in state.retired.iter().filter_map(Weak::upgrade) {
+            old.stop.cancel();
             old.network_changed();
         }
         state.network = CancellationToken::new();
@@ -209,12 +276,18 @@ impl Dispatcher {
         }
         let (snapshot, network) = self.acquire();
         let flow = async {
-            let binding = snapshot.bind(meta).await?;
-            let mut stream = binding
+            let binding = snapshot.bind_flow(meta, self.override_destination).await?;
+            let stream = binding
                 .transport
                 .run(async { binding.exit.connect(&binding.meta).await })
                 .await?;
-            relay(stream.as_mut()).await
+            let guard = self.tracker.open(&binding.meta, binding.exit.tag(), None);
+            let info = guard.info.clone();
+            let mut stream = super::stats::Counted::new(stream, guard);
+            tokio::select! {
+                result=relay(&mut stream)=>result,
+                _=info.cancelled()=>Err(Error::Blocked),
+            }
         };
         run(&snapshot.stop, &network, flow).await
     }
@@ -229,18 +302,24 @@ impl Dispatcher {
         }
         let (snapshot, network) = self.acquire();
         let flow = async {
-            let binding = snapshot.bind(meta).await?;
+            let binding = snapshot.bind_flow(meta, self.override_destination).await?;
             let session = binding
                 .transport
                 .run(async { binding.exit.udp(&binding.meta).await })
                 .await?;
+            let guard = self.tracker.open(&binding.meta, binding.exit.tag(), None);
+            let info = guard.info.clone();
             let udp = BoundUdp {
+                guard,
                 session,
                 target: binding.meta.target,
                 port: binding.meta.port,
                 transport: binding.transport,
             };
-            relay(&udp).await
+            tokio::select! {
+                result=relay(&udp)=>result,
+                _=info.cancelled()=>Err(Error::Blocked),
+            }
         };
         run(&snapshot.stop, &network, flow).await
     }
@@ -253,14 +332,15 @@ async fn run<T>(
 ) -> Result<T> {
     tokio::select! {
         biased;
-        _=stop.cancelled()=>Err(Error::Protocol("snapshot revoked".into())),
         _=network.cancelled()=>Err(Error::Protocol("network changed".into())),
+        _=stop.cancelled()=>Err(Error::Protocol("snapshot revoked".into())),
         result=flow=>result,
     }
 }
 
 /// One resolved destination per association. The relay cannot replace it.
 pub(super) struct BoundUdp {
+    guard: super::stats::ConnGuard,
     session: Arc<dyn UdpSession>,
     target: Address,
     port: u16,
@@ -269,6 +349,7 @@ pub(super) struct BoundUdp {
 
 impl BoundUdp {
     pub(super) async fn send(&self, data: Vec<u8>) -> Result<()> {
+        self.guard.add_up(data.len() as u64);
         self.transport
             .run(async {
                 self.session
@@ -278,8 +359,13 @@ impl BoundUdp {
             .await
     }
     pub(super) async fn recv(&self) -> Result<Option<Packet>> {
-        self.transport
+        let packet = self
+            .transport
             .run(async { self.session.recv().await })
-            .await
+            .await?;
+        if let Some((_, _, data)) = &packet {
+            self.guard.add_down(data.len() as u64);
+        }
+        Ok(packet)
     }
 }

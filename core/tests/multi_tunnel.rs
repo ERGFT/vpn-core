@@ -69,7 +69,7 @@ mod enabled {
         assert_eq!(cfg.route.final_tunnel.as_deref(), Some("work"));
         assert_eq!(cfg.route.rules[0].tunnel.as_deref(), Some("work"));
         let e = App::build(&cfg).err().unwrap().to_string();
-        assert!(e.contains("validation only"), "{e}");
+        assert!(e.contains("single TUN"), "{e}");
     }
 
     #[cfg(feature = "hysteria2")]

@@ -102,6 +102,9 @@ jobs:
       - run: cargo check --locked -p reality-client -p reality-ffi --no-default-features
       - run: cargo test --locked -p reality-core --features multi-tunnel --test multi_tunnel --test tunnel_dns --test tunnel_router
       - run: cargo test --locked -p reality-core --features multi-tunnel --lib app::dispatcher::tests
+      - run: cargo test --locked -p reality-core --features multi-tunnel --test tunnel_tun
+      - name: TUN owner routing and DNS isolation in a Linux network namespace
+        run: bash scripts/tunnel_tun.sh
       - run: cargo test --locked -p reality-core --features wireguard --lib wireguard::tests
 
   coverage:
