@@ -17,9 +17,7 @@ Compare the commit SHA for CI, the manual build and the tag. If `main` advances 
 ## Preflight build without publishing
 
 1. Merge the planned PRs and wait for green CI on `main`.
-2. In GitHub, open **Actions → Release → Run workflow**. Select the `main`
-   branch and enter the exact new tag `vX.Y.Z`. The `v0.1.0` tag is already
-   published; the workflow form currently defaults to it, so replace that value.
+2. In **Actions → Release → Run workflow**, select `main` and enter `v` followed by the workspace version, for example `v0.4.0`. Verify that the tag is unused. The workflow rejects a version mismatch.
 3. Confirm that the workflow built the Linux/Windows CLI and SDKs for Linux,
    Windows, macOS, Android, and iOS. A manual run creates no release and does
    not write to git.
