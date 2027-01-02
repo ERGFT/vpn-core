@@ -3,8 +3,17 @@
 /THIRD-PARTY-LICENSES.html
 __pycache__/
 
-# Секреты и личные настройки — никогда в репозиторий (ссылка на сервер =
-# UUID, адрес подписки, пароли, токен API).
+# Downloaded databases and local build inputs.
+geosite.dat
+geoip.dat
+dlc.dat
+/*.srs
+.vscode/
+.idea/
+
+# scripts/check_privacy.py enforces the marked block on tracked paths.
+# BEGIN PRIVATE PATHS
+# Local proxy credentials, logs and configuration.
 server.txt
 trojan.txt
 subscription.txt
@@ -17,31 +26,42 @@ fakeip.txt
 /config.toml
 *.log
 *.log.old
+*.log.[0-9]*
+*.log.gz
+/config.json
+/client.json
+*.local.yaml
+*.local.yml
+*.local.jsonc
+*.local.ini
+*.local.env
+*.local.txt
+*.local.md
+*.local.zip
+*.local.tar.gz
 
-# Скачиваемые базы и наборы правил.
-geosite.dat
-geoip.dat
-dlc.dat
-/*.srs
-
-# Рабочие папки Claude и редакторов.
-/Claude outputs/
-.vscode/
-.idea/
+# Agent instructions, workspaces, memory and private specifications.
+AGENTS.md
+AGENTS.override.md
 CLAUDE.md
+CODEX.md
+.cursorrules
+.cursor/
+.claude/
+.codex/
+.agents/
+.agent-memory/
+Claude outputs/
+.private/
+private-specs/
 
-# Local agent state and private conversation exports. Keep shared rules tracked.
-.claude/settings.local.json
-.claude/sessions/
-.claude/projects/
-.codex/auth.json
-.codex/config.toml
-.codex/history.jsonl
-.codex/sessions/
-.codex/attachments/
-/chat-exports/
-/conversations.json
-/chat.html
+# Conversation exports, including archives left next to the export.
+chat-exports/
+chat-exports.zip
+chatgpt-export*.zip
+claude-export*.zip
+conversations.json
+chat.html
 
 # Local credentials, private tunnel profiles and diagnostic dumps.
 .env
@@ -60,5 +80,10 @@ CLAUDE.md
 *.dmp
 *.core
 *.dump
-/id_rsa
-/id_ed25519
+id_rsa
+id_ed25519
+*.private.pem
+*.minidump
+*.mdmp
+*.hprof
+# END PRIVATE PATHS
