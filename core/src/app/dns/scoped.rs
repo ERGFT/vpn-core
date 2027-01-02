@@ -4,6 +4,7 @@
 use super::{Dns, DnsConfig, GeoFiles, Outbound};
 use crate::app::config::{validate_tunnels, Config, Tunnel};
 use crate::error::{Error, Result};
+use crate::transport::scope::TransportScope;
 use std::{collections::HashMap, net::IpAddr, sync::Arc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +20,7 @@ pub struct TunnelContext {
     tunnel: Tunnel,
     dns: Dns,
     pub(crate) outbound: Arc<dyn Outbound>,
+    pub(crate) transport: TransportScope,
 }
 
 impl TunnelContext {
@@ -27,14 +29,18 @@ impl TunnelContext {
     }
 
     pub async fn resolve(&self, name: &str) -> Result<Vec<IpAddr>> {
-        Box::pin(self.dns.lookup(name)).await
+        self.transport
+            .current()
+            .run(Box::pin(self.dns.lookup(name)))
+            .await
     }
 }
 
 pub struct ScopedDns {
     tunnels: HashMap<String, Arc<TunnelContext>>,
     routing: Option<Dns>,
-    bootstrap: Option<Dns>,
+    bootstrap: Option<Arc<Dns>>,
+    pub(crate) control: TransportScope,
 }
 
 impl ScopedDns {
@@ -98,6 +104,15 @@ impl ScopedDns {
             }
             Ok::<_, Error>((resolver, bound))
         };
+        // Each scope owns its bootstrap cache and its upstream UDP client.
+        // In particular, identical bootstrap tags do not merge tunnels.
+        let bootstrap = || {
+            dns.bootstrap
+                .as_deref()
+                .map(|tag| build(ResolveScope::Bootstrap, tag))
+                .transpose()
+                .map(|pair| pair.map(|(d, _)| Arc::new(d)))
+        };
         let mut tunnels = HashMap::new();
         for tunnel in &route.tunnels {
             if let Some(context) = reuse(&tunnel.id) {
@@ -114,9 +129,11 @@ impl ScopedDns {
                     tunnel: tunnel.clone(),
                     dns: resolver,
                     outbound: exit,
+                    transport: TransportScope::new(bootstrap()?),
                 }),
             );
         }
+        let bootstrap = bootstrap()?;
         Ok(Self {
             tunnels,
             routing: route
@@ -125,12 +142,8 @@ impl ScopedDns {
                 .map(|tag| build(ResolveScope::Routing, tag))
                 .transpose()?
                 .map(|(dns, _)| dns),
-            bootstrap: dns
-                .bootstrap
-                .as_deref()
-                .map(|tag| build(ResolveScope::Bootstrap, tag))
-                .transpose()?
-                .map(|(dns, _)| dns),
+            control: TransportScope::new(bootstrap.clone()),
+            bootstrap,
         })
     }
 
@@ -150,7 +163,7 @@ impl ScopedDns {
                     .routing
                     .as_ref()
                     .ok_or_else(|| Error::Config("route.resolver is required".into()))?;
-                Box::pin(dns.lookup(name)).await
+                self.control.current().run(Box::pin(dns.lookup(name))).await
             }
             ResolveScope::Bootstrap => {
                 let dns = self
@@ -165,10 +178,12 @@ impl ScopedDns {
     /// Invalidate every resolver in this snapshot, including in-flight queries.
     pub fn network_changed(&self) {
         for context in self.tunnels.values() {
+            context.transport.network_changed();
             context.dns.network_changed();
             context.outbound.network_changed();
         }
-        for resolver in self.routing.iter().chain(&self.bootstrap) {
+        self.control.network_changed();
+        if let Some(resolver) = &self.routing {
             resolver.network_changed();
         }
     }

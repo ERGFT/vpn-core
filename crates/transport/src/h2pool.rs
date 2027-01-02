@@ -141,13 +141,18 @@ impl<S: Send + Sync + 'static> AnyPool for Pool<S> {
 pub fn network_changed() {
     let retired = std::mem::take(
         &mut *pools()
+            .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner),
     );
     drop(retired);
 }
 
-type Pools = Mutex<HashMap<String, Arc<dyn AnyPool>>>;
+/// A caller-owned registry. Identical connection keys in two registries
+/// cannot discover each other's HTTP/2 or HTTP/3 entries.
+#[derive(Default)]
+pub struct PoolSet(Mutex<HashMap<String, Arc<dyn AnyPool>>>);
+type Pools = PoolSet;
 static REGISTRY: std::sync::LazyLock<crate::runtime::RuntimeLocal<Pools>> =
     std::sync::LazyLock::new(Default::default);
 
@@ -160,9 +165,9 @@ fn pools() -> Arc<Pools> {
     REGISTRY.current()
 }
 
-fn pool_for<S: Send + Sync + 'static>(key: &str) -> Arc<Pool<S>> {
-    let registry = pools();
+fn pool_for<S: Send + Sync + 'static>(registry: &PoolSet, key: &str) -> Arc<Pool<S>> {
     let mut all = registry
+        .0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(p) = all.get(key) {
@@ -235,10 +240,25 @@ where
     S: Sender,
     F: Fn() -> BoxFuture<'static, Result<Connected<S>>>,
 {
-    match acquire_once(key, limits, &connect).await {
+    acquire_in(&pools(), key, limits, connect).await
+}
+
+/// Acquire exclusively within the supplied registry, including a retry after
+/// a stale sender. No runtime registry is consulted.
+pub async fn acquire_in<S, F>(
+    registry: &PoolSet,
+    key: &str,
+    limits: &Limits,
+    connect: F,
+) -> Result<Lease<S>>
+where
+    S: Sender,
+    F: Fn() -> BoxFuture<'static, Result<Connected<S>>>,
+{
+    match acquire_once(registry, key, limits, &connect).await {
         Err(Fail::Retry(e)) => {
             tracing::debug!(error = %e, "HTTP/2: соединение из пула закрыто — новое");
-            acquire_once(key, limits, &connect)
+            acquire_once(registry, key, limits, &connect)
                 .await
                 .map_err(Fail::into_error)
         }
@@ -261,6 +281,7 @@ impl Fail {
 }
 
 async fn acquire_once<S, F>(
+    registry: &PoolSet,
     key: &str,
     limits: &Limits,
     connect: &F,
@@ -269,7 +290,7 @@ where
     S: Sender,
     F: Fn() -> BoxFuture<'static, Result<Connected<S>>>,
 {
-    let pool = pool_for::<S>(key);
+    let pool = pool_for::<S>(registry, key);
     let entry = {
         let mut entries = pool
             .entries
@@ -393,6 +414,7 @@ impl<S> Drop for OpenGuard<S> {
 /// Сколько соединений сейчас в пуле `key` (для тестов).
 pub fn connections(key: &str) -> usize {
     pools()
+        .0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(key)

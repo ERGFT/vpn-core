@@ -110,7 +110,7 @@ impl TrojanUdp {
     fn start(cfg: Arc<TrojanConfig>, key: Arc<str>) -> Self {
         let (tx, mut up_rx) = mpsc::channel::<Packet>(QUEUE);
         let (down_tx, down_rx) = mpsc::channel::<Packet>(QUEUE);
-        tokio::spawn(async move {
+        crate::transport::scope::spawn(async move {
             let Some(first) = up_rx.recv().await else {
                 return;
             };
