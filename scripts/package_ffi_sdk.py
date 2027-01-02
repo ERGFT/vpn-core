@@ -102,6 +102,7 @@ def resolve_windows_native_libraries(arguments: list[str], cargo_home: Path) -> 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--multi-tunnel", action="store_true")
     parser.add_argument("--platform", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--version", required=True)
@@ -137,7 +138,8 @@ def main() -> None:
         if not path.is_file():
             parser.error(f"library does not exist: {path}")
 
-    archive = args.output / f"vpn-core-sdk-{args.platform}.zip"
+    suffix = "-multi-tunnel" if args.multi_tunnel else ""
+    archive = args.output / f"vpn-core-sdk-{args.platform}{suffix}.zip"
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vpn-core-sdk-") as temporary:
         stage = Path(temporary)
@@ -148,6 +150,11 @@ def main() -> None:
 
         shutil.copy2(ROOT / "ffi/include/reality.h", stage / "include/reality.h")
         shutil.copy2(ROOT / "ffi/examples/minimal.c", stage / "examples/minimal.c")
+        if args.multi_tunnel:
+            for name in ("MULTI_TUNNEL.md", "MULTI_TUNNEL.en.md"):
+                shutil.copy2(ROOT / "docs" / name, stage / "docs" / name)
+            for name in ("multi-tunnel-local.json", "multi-tunnel-remote.json"):
+                shutil.copy2(ROOT / "examples" / name, stage / "examples" / name)
         for name in DOCS:
             shutil.copy2(ROOT / "docs" / name, stage / "docs" / name)
         shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
@@ -158,6 +165,7 @@ def main() -> None:
 
         (stage / "README.md").write_text(
             f"# vpn-core C ABI SDK {args.version}\n\n"
+            f"Build profile: {'experimental multi-tunnel' if args.multi_tunnel else 'standard'}. "
             f"Platform: `{args.platform}`. See `manifest.json` for the target, "
             "toolchain, minimum OS information, and per-file SHA-256 values. "
             "This package contains the compiled "
@@ -183,6 +191,7 @@ def main() -> None:
 
         manifest = {
             "schema_version": 1,
+            "multi_tunnel": args.multi_tunnel,
             "project": "vpn-core",
             "version": args.version.removeprefix("v"),
             "release_tag": args.version if args.version.startswith("v") else f"v{args.version}",

@@ -1,0 +1,85 @@
+{
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "auto_route": false
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "plain"
+    },
+    {
+      "type": "block",
+      "tag": "deny"
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "udp",
+        "tag": "dns-a",
+        "server": "192.0.2.53",
+        "detour": "plain"
+      },
+      {
+        "type": "udp",
+        "tag": "dns-b",
+        "server": "192.0.2.54",
+        "detour": "plain"
+      },
+      {
+        "type": "udp",
+        "tag": "routing",
+        "server": "192.0.2.55",
+        "detour": "plain"
+      },
+      {
+        "type": "fakeip",
+        "tag": "fake",
+        "inet4_range": "198.18.0.0/15"
+      }
+    ],
+    "final": "fake",
+    "strategy": "ipv4_only"
+  },
+  "tunnels": [
+    {
+      "tag": "work",
+      "outbound": "plain",
+      "dns": "dns-a",
+      "resolve": "local"
+    },
+    {
+      "tag": "media",
+      "outbound": "plain",
+      "dns": "dns-b",
+      "resolve": "local"
+    }
+  ],
+  "route": {
+    "domain_strategy": "ip_if_non_match",
+    "resolver": "routing",
+    "rules": [
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_cidr": [
+          "192.0.2.0/24"
+        ],
+        "tunnel": "work"
+      },
+      {
+        "domain_suffix": [
+          "media.example"
+        ],
+        "tunnel": "media"
+      }
+    ],
+    "final": "deny"
+  }
+}

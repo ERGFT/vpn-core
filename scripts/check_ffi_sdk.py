@@ -67,6 +67,12 @@ def main():
         "vpn-core-sdk/cmake/vpn-core/vpn-coreConfigVersion.cmake",
         *({"vpn-core-sdk/lib/pkgconfig/vpn-core.pc"} if args.platform in PKG_CONFIG_PLATFORMS else set()),
     }
+    experimental = args.archive.name.endswith("-multi-tunnel.zip")
+    if experimental:
+        required.update("vpn-core-sdk/" + path for path in (
+            "docs/MULTI_TUNNEL.md", "docs/MULTI_TUNNEL.en.md",
+            "examples/multi-tunnel-remote.json", "examples/multi-tunnel-local.json",
+        ))
     with zipfile.ZipFile(args.archive) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)):
@@ -84,6 +90,8 @@ def main():
         manifest = json.loads(archive.read(prefix + "manifest.json"))
         if not isinstance(manifest, dict):
             raise SystemExit("SDK manifest must be a JSON object")
+        if manifest.get("multi_tunnel", False) is not experimental:
+            raise SystemExit("SDK multi-tunnel profile does not match archive name")
         if manifest.get("schema_version") != 1:
             raise SystemExit("unsupported SDK manifest schema_version")
         if (manifest.get("project") != "vpn-core" or manifest.get("platform") != args.platform

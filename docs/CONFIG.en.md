@@ -2,6 +2,8 @@
 
 [Русский](CONFIG.md) | **English**
 
+[Multiple tunnels](MULTI_TUNNEL.en.md) — experimental, opt-in. Use a single TUN with DNS interception and fake-IP. The guide includes two configurations checked by the CLI and SDK.
+
 The config file uses a supported subset of the sing-box or Xray-core format: inbounds, outbounds, routing, server groups, subscriptions, `fragment`, and `noises`. See also: [DNS](DNS.en.md), [TUN](TUN.en.md), [application routing](APPLICATION_ROUTING.en.md), [API](API.en.md), [link parameters](LINK.en.md).
 
 **Optional hybrid exchange.** Set `"require_hybrid_tls": true` at the JSON root in either format for this core's CLI and SDK. The default is false. Changing it requires a restart. A reload that changes the value (including dropping a true setting) is rejected. Built-in TLS and QUIC connections now require TLS 1.3 and X25519MLKEM768. Classical-only servers fail. Ordinary TLS uses standard rustls settings instead of a browser profile. This does not encrypt plaintext routes or force other protocols and fallback routes to use TLS. See the [security model](SECURITY-MODEL.en.md).

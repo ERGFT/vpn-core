@@ -144,7 +144,7 @@ The [test results](docs/TESTING.en.md) describe the local Xray-core comparison a
 | Topic | Guides |
 |---|---|
 | Running and configuration | [CLI](docs/CLI.en.md) · [config](docs/CONFIG.en.md) · [`vless://` parameters](docs/LINK.en.md) |
-| Networking | [DNS](docs/DNS.en.md) · [TUN](docs/TUN.en.md) · [application routing](docs/APPLICATION_ROUTING.en.md) |
+| Networking | [DNS](docs/DNS.en.md) · [TUN](docs/TUN.en.md) · [Multiple tunnels](docs/MULTI_TUNNEL.en.md) · [application routing](docs/APPLICATION_ROUTING.en.md) |
 | Development | [core as a library](docs/LIBRARY.en.md) · [API](docs/API.en.md) · [internals](docs/README.en.md) |
 | Reliability and security | [features and tests](docs/FEATURES.en.md) · [comparison and methodology](docs/TESTING.en.md) · [security model](docs/SECURITY-MODEL.en.md) |
 

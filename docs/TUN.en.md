@@ -2,6 +2,8 @@
 
 [Русский](TUN.md) | **English**
 
+[Multiple tunnels](MULTI_TUNNEL.en.md) — experimental, opt-in. Use a single TUN with DNS interception and fake-IP. The guide includes two configurations checked by the CLI and SDK.
+
 See the [project map](PROJECT_MAP.en.md) for the packet path and sources. When supplying `tun_fd`, the host creates the interface and manages routes. Restart to change TUN inbound settings.
 
 The `tun` inbound routes IP traffic through a virtual interface; the core

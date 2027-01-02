@@ -147,7 +147,7 @@ Hysteria 2 TCP/UDP runtime подключён к outbound factory, sing-box-ко
 | Тема | Документы |
 |---|---|
 | Запуск и настройка | [CLI](docs/CLI.md) · [конфигурация](docs/CONFIG.md) · [параметры `vless://`](docs/LINK.md) |
-| Сеть | [DNS](docs/DNS.md) · [TUN](docs/TUN.md) · [маршрутизация приложений](docs/APPLICATION_ROUTING.md) |
+| Сеть | [DNS](docs/DNS.md) · [TUN](docs/TUN.md) · [Несколько туннелей](docs/MULTI_TUNNEL.md) · [маршрутизация приложений](docs/APPLICATION_ROUTING.md) |
 | Разработка | [ядро как библиотека](docs/LIBRARY.md) · [API](docs/API.md) · [внутреннее устройство](docs/README.md) |
 | Надёжность и безопасность | [возможности и тесты](docs/FEATURES.md) · [сравнение и методика](docs/TESTING.md) · [модель безопасности](docs/SECURITY-MODEL.md) |
 
