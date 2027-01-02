@@ -1,5 +1,7 @@
 # Documentation
 
+[v0.4.0 compatibility contracts](../COMPATIBILITY.en.md)
+
 [Русский](README.md) | **English**
 
 Where to start — the [README](../README.en.md): what the project is, building
