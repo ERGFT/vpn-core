@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 UUID = rb"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 LINK = re.compile(
@@ -32,6 +33,38 @@ def git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
 
 
+def check_private_paths(paths):
+    """Apply the root privacy policy even to forced adds and nested overrides."""
+    rules = (Path(__file__).resolve().parents[1] / ".gitignore").read_bytes()
+    _, start, rest = rules.partition(b"# BEGIN PRIVATE PATHS")
+    policy, end, _ = rest.partition(b"# END PRIVATE PATHS")
+    if not start or not end or not policy.strip() or rules.count(start) != 1 or rules.count(end) != 1:
+        raise ValueError("Missing private path policy")
+
+    # An empty worktree keeps build ignores, user excludes and nested
+    # exceptions out of the policy. Feed names as NUL-delimited data only.
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["git", "init", "-q", "--template="], cwd=tmp,
+                       capture_output=True, check=True)
+        (Path(tmp) / ".gitignore").write_bytes(policy)
+        result = subprocess.run(
+            ["git", "-c", "core.excludesFile=" + os.devnull, "-c", "core.ignoreCase=true",
+             "check-ignore", "--no-index", "--stdin", "-z"],
+            cwd=tmp, input=paths, capture_output=True,
+        )
+        if result.returncode != 1:
+            raise ValueError("Private path check failed")
+
+
+def audit_paths(head, base):
+    # Include files removed later in the same push, even if the blob
+    # already existed under a different name. Inspect the checkout too.
+    paths = git("ls-files", "-z")
+    paths += git("log", "--format=", "--name-only", "-z", "--no-renames",
+                 "--diff-filter=A", "--root", "-m", head, "^" + base)
+    check_private_paths(paths)
+
+
 def audit(event):
     pr = event.get("pull_request")
     if event.get("deleted"):
@@ -53,6 +86,7 @@ def audit(event):
     elif subprocess.run(["git", "cat-file", "-e", base], capture_output=True).returncode:
         # Force pushes can leave the old tip unreachable.
         git("fetch", "--no-tags", "origin", base)
+    audit_paths(head, base)
     objects = git("rev-list", "--objects", head, "^" + base).splitlines()
     for entry in objects:
         oid, _, path = entry.partition(b" ")
