@@ -58,6 +58,10 @@ fn ip_address(ip: IpAddr) -> Address {
 }
 
 impl DecisionRouter {
+    pub(crate) fn needs_owner(&self) -> bool {
+        self.rules.iter().any(Rule::needs_owner)
+    }
+
     pub fn build(cfg: &Config) -> Result<Self> {
         validate_tunnels(cfg)?;
         if cfg.route.tunnels.is_empty() {

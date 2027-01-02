@@ -33,9 +33,9 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use super::access::IpNet;
-use super::dns::{answer_bytes, Dns};
+use super::dns::answer_bytes;
 use super::outbound::UDP_IDLE;
-use super::router::{Router, RouterHandle};
+use super::router::RouterHandle;
 use super::sniff;
 use super::sniff_quic;
 use super::{Metadata, Network};
@@ -288,7 +288,7 @@ impl TunInbound {
                         tracing::debug!("tun: предел соединений — новое отброшено");
                         continue;
                     };
-                    let (this, router) = (self.clone(), routers.get());
+                    let (this, router) = (self.clone(), routers.clone());
                     routers.spawn_session(async move {
                         let _permit = permit;
                         let (src, dst) = (*t.local_addr(), *t.remote_addr());
@@ -298,7 +298,7 @@ impl TunInbound {
                     });
                 }
                 Some(u) = udp_rx.recv() => {
-                    let (this, router) = (self.clone(), routers.get());
+                    let (this, router) = (self.clone(), routers.clone());
                     routers.spawn_session(async move {
                         let (src, dst) = (u.local_addr(), u.peer_addr());
                         if let Err(e) = this.udp(u, &router).await {
@@ -317,19 +317,18 @@ impl TunInbound {
         }
     }
 
-    async fn tcp(&self, mut t: netstack_smoltcp::TcpStream, router: &Router) -> Result<()> {
+    async fn tcp(&self, mut t: netstack_smoltcp::TcpStream, routers: &RouterHandle) -> Result<()> {
         let (src, dst) = (*t.local_addr(), *t.remote_addr());
         if is_local_only(dst.ip()) {
             return Ok(());
         }
         if self.settings.dns_hijack && dst.port() == 53 {
-            if let Some(dns) = router.dns() {
-                return dns_over_tcp(dns, &mut t).await;
-            }
+            return dns_over_tcp(routers, &mut t).await;
         }
         if in_tun_net(&self.settings, dst) {
             return Ok(());
         }
+        let router = routers.get();
         let mut meta = Metadata {
             inbound: self.tag.clone(),
             source: src,
@@ -344,6 +343,19 @@ impl TunInbound {
         let mut initial = Vec::new();
         if self.settings.sniff {
             meta.sniffed = sniff::read_and_sniff(&mut t, &mut initial).await?;
+        }
+        #[cfg(feature = "multi-tunnel")]
+        if let Some(dispatch) = &router.dispatcher {
+            return Box::pin(dispatch.tcp(meta, move |remote| {
+                Box::pin(async move {
+                    if !initial.is_empty() {
+                        remote.write_all(&initial).await?;
+                    }
+                    relay::copy_bidirectional(t, remote).await?;
+                    Ok(())
+                })
+            }))
+            .await;
         }
         let outbound = router.route(&mut meta).await?;
         if self.settings.sniff_override && !matches!(meta.target, Address::Domain(_)) {
@@ -367,28 +379,27 @@ impl TunInbound {
         Ok(())
     }
 
-    async fn udp(&self, mut u: udp::UdpFlow, router: &Router) -> Result<()> {
+    async fn udp(&self, mut u: udp::UdpFlow, routers: &RouterHandle) -> Result<()> {
         let (src, dst) = (u.local_addr(), u.peer_addr());
         if is_local_only(dst.ip()) {
             return Ok(());
         }
         let mut buf = vec![0u8; 65535];
         if self.settings.dns_hijack && dst.port() == 53 {
-            if let Some(dns) = router.dns().cloned() {
-                loop {
-                    let n = u.read(&mut buf).await?;
-                    if n == 0 {
-                        return Ok(());
-                    }
-                    if let Some(a) = answer_bytes(&dns, &buf[..n], true).await {
-                        u.write_all(&a).await?;
-                    }
+            loop {
+                let n = u.read(&mut buf).await?;
+                if n == 0 {
+                    return Ok(());
+                }
+                if let Some(a) = tun_answer(routers, &buf[..n]).await? {
+                    u.write_all(&a).await?;
                 }
             }
         }
         if in_tun_net(&self.settings, dst) {
             return Ok(());
         }
+        let router = routers.get();
         let mut meta = Metadata {
             inbound: self.tag.clone(),
             source: src,
@@ -410,6 +421,30 @@ impl TunInbound {
             if let Some(d) = &meta.sniffed {
                 tracing::debug!(ip = %meta.target, domain = %d, "sniffing QUIC: найден домен");
             }
+        }
+        #[cfg(feature = "multi-tunnel")]
+        if let Some(dispatch) = &router.dispatcher {
+            return Box::pin(dispatch.udp(meta, move |session| {
+                Box::pin(async move {
+                    for packet in pending {
+                        session.send(packet).await?;
+                    }
+                    loop {
+                        tokio::select! {
+                            read=u.read(&mut buf)=>{
+                                let n=read?;
+                                if n==0{return Ok(());}
+                                session.send(buf[..n].to_vec()).await?;
+                            }
+                            packet=session.recv()=>{
+                                let Some((_,_,data))=packet? else{return Ok(());};
+                                u.write_all(&data).await?;
+                            }
+                        }
+                    }
+                })
+            }))
+            .await;
         }
         let outbound = router.route(&mut meta).await?;
         if outbound.capabilities().udp == Some(false) {
@@ -457,8 +492,24 @@ impl TunInbound {
     }
 }
 
-/// DNS поверх TCP: запросы с длиной впереди.
-async fn dns_over_tcp<S: AsyncRead + AsyncWrite + Unpin>(dns: &Dns, t: &mut S) -> Result<()> {
+// A persistent DNS association can outlive a reload. Pin one snapshot
+// per question, not for the lifetime of the client socket.
+async fn tun_answer(routers: &RouterHandle, packet: &[u8]) -> Result<Option<Vec<u8>>> {
+    let router = routers.get();
+    #[cfg(feature = "multi-tunnel")]
+    if let Some(dispatch) = &router.dispatcher {
+        return dispatch.answer(packet).await;
+    }
+    let dns = router
+        .dns()
+        .ok_or_else(|| Error::Protocol("missing TUN DNS".into()))?;
+    Ok(answer_bytes(dns, packet, true).await)
+}
+
+async fn dns_over_tcp<S: AsyncRead + AsyncWrite + Unpin>(
+    routers: &RouterHandle,
+    t: &mut S,
+) -> Result<()> {
     loop {
         let mut len = [0u8; 2];
         match tokio::time::timeout(Duration::from_secs(30), t.read_exact(&mut len)).await {
@@ -467,7 +518,7 @@ async fn dns_over_tcp<S: AsyncRead + AsyncWrite + Unpin>(dns: &Dns, t: &mut S) -
         }
         let mut q = vec![0u8; u16::from_be_bytes(len) as usize];
         t.read_exact(&mut q).await?;
-        let Some(a) = answer_bytes(dns, &q, true).await else {
+        let Some(a) = tun_answer(routers, &q).await? else {
             return Ok(());
         };
         let mut out = (a.len() as u16).to_be_bytes().to_vec();

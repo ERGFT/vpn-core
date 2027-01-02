@@ -147,19 +147,60 @@ pub(super) fn build_core(
     cfg: &Config,
     tags: &[String],
     tracker: Arc<Tracker>,
-    prev_dns: Option<&Arc<Dns>>,
+    previous: Option<&Router>,
 ) -> Result<(Router, Core)> {
     check_group_cycles(&cfg.outbounds)?;
     check_outbound_detours(&cfg.outbounds)?;
-    let (route, dns_cfg) = prepare_route(cfg)?;
     #[cfg(feature = "multi-tunnel")]
-    if route.uses_tunnels() {
-        // Expansion can introduce IP conditions from external rule sets.
-        route.check_inverted_ip()?;
-        return Err(Error::Config(
-            "multi-tunnel: validation only, runtime isolation is unavailable".into(),
-        ));
+    {
+        let old = previous.and_then(|r| r.dispatcher.as_ref());
+        if previous.is_some() && old.is_some() != cfg.route.uses_tunnels() {
+            return Err(Error::Config(
+                "changing multi-tunnel mode requires restart".into(),
+            ));
+        }
+        if cfg.route.uses_tunnels() {
+            if cfg.inbounds.len() != 1 || cfg.inbounds[0].kind != config::InboundKind::Tun {
+                // Keep expanded rule-set diagnostics available to config validators.
+                prepare_route(cfg)?.0.check_inverted_ip()?;
+                return Err(Error::Config(
+                    "multi-tunnel requires a single TUN inbound".into(),
+                ));
+            }
+            if cfg.inbounds[0].dns_hijack != Some(true) {
+                return Err(Error::Config("multi-tunnel requires TUN DNS hijack".into()));
+            }
+            if !cfg.subscriptions.is_empty() {
+                return Err(Error::Config(
+                    "multi-tunnel does not support subscription groups".into(),
+                ));
+            }
+            let dispatcher = super::dispatcher::Dispatcher::prepare(cfg, old, tracker.clone())?;
+            let dns = dispatcher.application();
+            // The generic router must never forward a tunnel flow on its own.
+            let mut router = Router::new(
+                vec![Arc::new(BlockOutbound::new("tunnel-only"))],
+                &Default::default(),
+                tags,
+                &Default::default(),
+            )?;
+            router.set_dns(dns.clone());
+            router.set_tracker(tracker);
+            router.dispatcher = Some(dispatcher);
+            return Ok((
+                router,
+                Core {
+                    dns: Some(dns),
+                    outbounds: Vec::new(),
+                    pinned_hosts: Vec::new(),
+                    groups: Vec::new(),
+                    subs: Vec::new(),
+                },
+            ));
+        }
     }
+    let prev_dns = previous.and_then(Router::dns);
+    let (route, dns_cfg) = prepare_route(cfg)?;
     let cfg_dns = dns_cfg.as_ref();
 
     // Выходы `direct` и `dns` получают DNS-модуль позже: он сам ходит

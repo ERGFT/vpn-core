@@ -26,10 +26,6 @@ mod clash;
 mod composition;
 pub mod config;
 #[cfg(feature = "multi-tunnel")]
-#[allow(
-    dead_code,
-    reason = "Private until transport and TUN isolation are complete"
-)]
 mod dispatcher;
 pub mod dns;
 pub mod dns_in;
@@ -299,6 +295,14 @@ impl Running {
 
     pub fn controller(&self) -> Arc<Controller> {
         self.ctl.clone()
+    }
+
+    /// Revoke flows still using previously published tunnel snapshots.
+    #[cfg(feature = "multi-tunnel")]
+    pub fn close_retired_tunnels(&self) {
+        if let Some(dispatch) = &self.ctl.routers.get().dispatcher {
+            dispatch.close_retired();
+        }
     }
 
     /// Apply a network-change signal explicitly supplied by the host.
@@ -1626,6 +1630,10 @@ impl Controller {
     pub fn network_changed(&self) -> usize {
         crate::transport::tcp_tls::network_changed();
         crate::transport::h2pool::network_changed();
+        #[cfg(feature = "multi-tunnel")]
+        if let Some(dispatch) = &self.routers.get().dispatcher {
+            dispatch.network_changed();
+        }
         let dns = self
             .state
             .lock()
@@ -1768,7 +1776,8 @@ impl Controller {
         if let Some(d) = &old_dns {
             d.save();
         }
-        let (router, core) = build_core(&new, &tags, self.tracker.clone(), old_dns.as_ref())?;
+        let previous = self.routers.get();
+        let (router, core) = build_core(&new, &tags, self.tracker.clone(), Some(&previous))?;
         let built = build_inbounds(&new, &tags, core.dns.as_ref(), &self.routers)?;
         let mut notes = Vec::new();
         if new.api != self.startup_api {

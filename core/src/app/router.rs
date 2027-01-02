@@ -31,6 +31,8 @@ use reality_net::Address;
 const MAX_DOMAIN_LEN: usize = 255;
 
 pub struct Router {
+    #[cfg(feature = "multi-tunnel")]
+    pub(super) dispatcher: Option<super::dispatcher::Dispatcher>,
     outbounds: HashMap<String, Arc<dyn Outbound>>,
     rules: Vec<Rule>,
     final_: Arc<dyn Outbound>,
@@ -193,6 +195,8 @@ impl Router {
             tracing::info!(rules = rules.len(), "правила маршрутизации загружены");
         }
         Ok(Router {
+            #[cfg(feature = "multi-tunnel")]
+            dispatcher: None,
             outbounds: map,
             rules,
             final_,
@@ -368,6 +372,10 @@ impl Router {
     }
 
     pub fn needs_owner(&self) -> bool {
+        #[cfg(feature = "multi-tunnel")]
+        if let Some(dispatch) = &self.dispatcher {
+            return dispatch.needs_owner();
+        }
         self.rules.iter().any(Rule::needs_owner)
     }
 }
