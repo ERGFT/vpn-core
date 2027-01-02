@@ -13,13 +13,17 @@ sudo unshare --net bash -eu -o pipefail -c '
     ip link set lo up
     ip addr add 10.77.0.1/32 dev lo
     ip addr add 10.77.0.2/32 dev lo
+    ip link add sink0 type dummy
+    ip addr add 192.0.2.1/32 dev sink0
+    ip link set sink0 up
+    ip route add default dev sink0
     # Account for any port-53 traffic outside mt0. Test upstreams use high ports.
     iptables -N DNS_BYPASS
     iptables -A DNS_BYPASS -j REJECT
     for proto in udp tcp; do
         iptables -A OUTPUT ! -o mt0 -p "$proto" --dport 53 -j DNS_BYPASS
     done
-    VPN_CORE_TEST_NETNS=1 timeout 40s "$1" --ignored --exact two_owners_one_tun --nocapture
+    VPN_CORE_TEST_NETNS=1 timeout 40s python3 scripts/tunnel_capture.py "$1"
     iptables -nvxL DNS_BYPASS
     iptables -nvxL DNS_BYPASS | grep -Eq "^[[:space:]]*0[[:space:]]+0[[:space:]]+REJECT"
 ' bash "$binary"

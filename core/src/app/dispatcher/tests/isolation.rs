@@ -263,3 +263,26 @@ async fn background_dials_keep_private_bootstrap_and_retire_on_reload() {
     assert!(weak.upgrade().is_none());
     assert!(a.run(async { Ok(()) }).await.is_err());
 }
+
+#[tokio::test]
+async fn repeated_publication_releases_replaced_contexts_only() {
+    let mut v = pair();
+    let tracker = crate::app::stats::Tracker::new();
+    let mut current = Dispatcher::prepare(&parse(&v), None, tracker.clone()).unwrap();
+    let stable = Arc::downgrade(current.acquire().0.dns.tunnel("media").unwrap());
+    for i in 0..16 {
+        let pinned = current.acquire().0;
+        let old = Arc::downgrade(pinned.dns.tunnel("work").unwrap());
+        v["tunnels"][0]["dns"] = json!(if i % 2 == 0 { "routing" } else { "local" });
+        current = Dispatcher::prepare(&parse(&v), Some(&current), tracker.clone()).unwrap();
+        assert!(old.upgrade().is_some());
+        drop(pinned);
+        assert!(old.upgrade().is_none());
+        assert!(Arc::ptr_eq(
+            &stable.upgrade().unwrap(),
+            current.acquire().0.dns.tunnel("media").unwrap()
+        ));
+    }
+    drop(current);
+    assert!(stable.upgrade().is_none());
+}

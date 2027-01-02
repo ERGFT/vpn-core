@@ -116,20 +116,58 @@ async fn fixture(id: u8) -> UdpSocket {
         .unwrap()
 }
 
-async fn answer(server: &UdpSocket, id: u8) {
+async fn respond(server: &UdpSocket, id: Option<u8>) {
     let mut buf = [0; 2048];
     let (n, peer) = server.recv_from(&mut buf).await.unwrap();
     let q = Message::from_vec(&buf[..n]).unwrap();
     let name = q.queries[0].name();
     assert_eq!(name.to_string(), "same.example.");
     assert_eq!(q.queries[0].query_type(), RecordType::A);
-    let mut r = reply(&q, hickory_proto::op::ResponseCode::NoError);
-    r.add_answer(Record::from_rdata(
-        name.clone(),
-        120,
-        RData::A(A(Ipv4Addr::new(10, 77, 0, id))),
-    ));
+    use hickory_proto::op::ResponseCode;
+    let mut r = reply(
+        &q,
+        if id.is_some() {
+            ResponseCode::NoError
+        } else {
+            ResponseCode::ServFail
+        },
+    );
+    if let Some(id) = id {
+        r.add_answer(Record::from_rdata(
+            name.clone(),
+            120,
+            RData::A(A(Ipv4Addr::new(10, 77, 0, id))),
+        ));
+    }
     server.send_to(&r.to_vec().unwrap(), peer).await.unwrap();
+}
+
+async fn answer(server: &UdpSocket, id: u8) {
+    respond(server, Some(id)).await
+}
+
+async fn refused(ip: Ipv4Addr, port: u16) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind(SocketAddr::from(([0, 0, 0, 0], port))).unwrap();
+    // The local TCP handshake terminates at the TUN stack. The downstream
+    // connection must close without a single byte from either echo server.
+    let mut stream = socket.connect(SocketAddr::from((ip, 8080))).await.unwrap();
+    let result = async {
+        stream.write_all(&[77]).await?;
+        stream.read(&mut [0; 1]).await
+    }
+    .await;
+    match result {
+        Ok(0) => {}
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::BrokenPipe
+                    | std::io::ErrorKind::ConnectionAborted
+            ) => {}
+        other => panic!("expected a closed flow, got {other:?}"),
+    }
 }
 
 async fn flow(ip: Ipv4Addr, id: u8, tcp: bool, port: u16) {
@@ -139,9 +177,16 @@ async fn flow(ip: Ipv4Addr, id: u8, tcp: bool, port: u16) {
     if tcp {
         let socket = TcpSocket::new_v4().unwrap();
         socket.bind(src).unwrap();
+        let started = std::time::Instant::now();
         let mut stream = socket.connect(dst).await.unwrap();
         stream.write_all(&[77]).await.unwrap();
         stream.read_exact(&mut buf[..2]).await.unwrap();
+        if (22000..=23015).contains(&port) {
+            println!(
+                "TCP connect through first reply: {} us",
+                started.elapsed().as_micros()
+            );
+        }
     } else {
         let socket = UdpSocket::bind(src).await.unwrap();
         socket.connect(dst).await.unwrap();
@@ -164,8 +209,8 @@ async fn two_owners_one_tun() {
                 return None;
             }
             match src.port() {
-                21001 | 21003 => Some(10001),
-                21002 | 21004 => Some(10002),
+                21001 | 21003 | 21005 | 21007 | 22000..=22015 => Some(10001),
+                21002 | 21004 | 21006 | 21008 | 23000..=23015 => Some(10002),
                 _ => None,
             }
         })));
@@ -202,6 +247,51 @@ async fn two_owners_one_tun() {
         }
         empty(&a);
         empty(&b);
+        // Keep both UDP associations open while new TCP connections race
+        // rule-only reloads. Changing the fallback must never affect owners.
+        let mut held = Vec::new();
+        for port in [21001, 21002] {
+            let socket = UdpSocket::bind(("0.0.0.0", port)).await.unwrap();
+            socket.connect((ip, 8080)).await.unwrap();
+            held.push(socket);
+        }
+        let start = std::time::Instant::now();
+        for n in 0..16u16 {
+            v["route"]["final_tunnel"] = json!(if n % 2 == 0 { "media" } else { "work" });
+            let load = async {
+                for (idx, s) in held.iter().enumerate() {
+                    s.send(&[n as u8]).await.unwrap();
+                    let mut buf = [0; 8];
+                    assert_eq!(s.recv(&mut buf).await.unwrap(), 2);
+                    assert_eq!(&buf[..2], &[idx as u8 + 1, n as u8]);
+                }
+            };
+            let (reload, (), (), ()) = tokio::join!(
+                async {
+                    tokio::task::yield_now().await;
+                    running.reload(parse(&v)).await
+                },
+                flow(ip, 1, true, 22000 + n),
+                flow(ip, 2, true, 23000 + n),
+                load
+            );
+            reload.unwrap();
+        }
+        println!(
+            "16 reloads, 32 TCP and 32 UDP exchanges in {:?}",
+            start.elapsed()
+        );
+        drop(held);
+        let drain = std::time::Instant::now();
+        running.close_retired_tunnels();
+        timeout(Duration::from_secs(3), async {
+            while !running.tracker().connections().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("retired flows did not drain");
+        println!("tracked flows drained in {:?}", drain.elapsed());
         v["route"]["rules"][1]["tunnel"] = json!("media");
         running.reload(parse(&v)).await.unwrap();
         flow(ip, 2, true, 21003).await;
@@ -210,6 +300,25 @@ async fn two_owners_one_tun() {
         running.network_changed();
         tokio::join!(flow(ip, 2, false, 21004), answer(&b, 2));
         empty(&a);
+        // The healthy tunnel has a warm record for exactly the same name.
+        // Neither resolver failure nor a refused proxy may borrow it.
+        v["route"]["rules"][1]["tunnel"] = json!("work");
+        running.reload(parse(&v)).await.unwrap();
+        tokio::join!(
+            refused(ip, 21005),
+            respond(&a, None),
+            flow(ip, 2, true, 21006)
+        );
+        empty(&a);
+        empty(&b);
+        v["outbounds"][0] =
+            json!({"type":"http","tag":"one","server":"127.0.0.1","server_port":19099});
+        v["dns"]["servers"][1]["address"] = json!("tcp://127.0.0.1:10053");
+        v["tunnels"][0]["resolve"] = json!("remote");
+        running.reload(parse(&v)).await.unwrap();
+        tokio::join!(refused(ip, 21007), flow(ip, 2, true, 21008));
+        empty(&a);
+        empty(&b);
         connection_owner::set_callback(None);
     })
     .await
